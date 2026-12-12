@@ -1,4 +1,5 @@
 pub mod experience;
+mod fmod;
 mod java_lang;
 mod java_util;
 pub mod roblox;
@@ -33,6 +34,7 @@ fn registry() -> &'static Registry {
     static REGISTRY: OnceLock<Registry> = OnceLock::new();
     REGISTRY.get_or_init(|| {
         let mut registry = Registry::new();
+        fmod::register(&mut registry);
         java_lang::register(&mut registry);
         java_util::register(&mut registry);
         roblox::register(&mut registry);

@@ -529,6 +529,10 @@ pub fn run(library: &Path) -> Result<()> {
     let splash = Splash::start("loading libroblox.so");
     crash::install();
     device::init(library);
+    if !device::get().asset_folder.is_dir() {
+        splash.finish();
+        bail!("{} is missing; unpack the APK's assets/ folder next to libroblox.so", device::get().asset_folder.display());
+    }
     std::fs::create_dir_all(&device::get().data_dir)?;
     std::env::set_current_dir(&device::get().data_dir)?;
     android::looper::prepare_for_current_thread();

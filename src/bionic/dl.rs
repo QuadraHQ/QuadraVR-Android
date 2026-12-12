@@ -39,6 +39,9 @@ unsafe extern "C" fn dlopen(path: *const c_char, _flags: c_int) -> *mut c_void {
     if LOADED.lock().unwrap().iter().any(|r| r.name.to_bytes() == file.as_bytes()) {
         return leak(Handle::Loaded);
     }
+    if file == "libaaudio.so" && crate::android::aaudio::available() {
+        return leak(Handle::Shims);
+    }
     if VULKAN_LIBRARIES.contains(&file.as_str()) && crate::android::vulkan::available() {
         log!("dl: {path} served by the Vulkan surface shim");
         return leak(Handle::Vulkan);

@@ -1,3 +1,4 @@
+pub mod aaudio;
 mod assets;
 mod configuration;
 pub mod keycodes;
@@ -16,4 +17,5 @@ pub fn register_all(table: &mut HashMap<&'static str, usize>) {
     looper::register(table);
     configuration::register(table);
     assets::register(table);
+    aaudio::register(table);
 }
