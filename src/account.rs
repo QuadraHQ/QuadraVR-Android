@@ -19,6 +19,32 @@ pub struct Account {
 }
 
 static ACCOUNT: OnceLock<Option<Account>> = OnceLock::new();
+static LOADED_FROM: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+const DEFAULT_COOKIE_FILE: &str = "Library/Cookies/com.roblox.RobloxPlayer.cookies.tsv";
+
+pub fn save_target() -> Option<PathBuf> {
+    if let Some(file) = std::env::var_os(COOKIES_FILE_OVERRIDE) {
+        return Some(PathBuf::from(file));
+    }
+    if let Some(file) = LOADED_FROM.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        return Some(file);
+    }
+    if let Some(file) = quadra_cookie_files().into_iter().next() {
+        return Some(file);
+    }
+    let users: Vec<PathBuf> = std::fs::read_dir(quadra_prefix_users())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|user| user.path())
+        .filter(|path| path.is_dir() && path.file_name().is_some_and(|n| n != "Shared"))
+        .collect();
+    match users.as_slice() {
+        [user] => Some(user.join(DEFAULT_COOKIE_FILE)),
+        _ => None,
+    }
+}
 
 #[derive(Clone, Default)]
 pub struct SessionUser {
@@ -116,10 +142,11 @@ fn authenticated_user(cookie_header: &str) -> Result<(i64, String, String)> {
 }
 
 fn load() -> Option<Account> {
-    let Some(cookie_header) = quadra_cookie_files().iter().find_map(|file| cookie_header(file)) else {
+    let Some((file, cookie_header)) = quadra_cookie_files().into_iter().find_map(|file| cookie_header(&file).map(|header| (file, header))) else {
         log!("account: no saved Quadra sign-in found; starting signed out");
         return None;
     };
+    *LOADED_FROM.lock().unwrap_or_else(|e| e.into_inner()) = Some(file);
     match authenticated_user(&cookie_header) {
         Ok((user_id, username, display_name)) => {
             log!("account: signed in as {username} ({user_id}) from Quadra's saved sign-in");

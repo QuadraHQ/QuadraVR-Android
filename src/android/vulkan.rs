@@ -26,7 +26,7 @@ fn host() -> Option<&'static Host> {
             return None;
         }
         let gipa = unsafe { libc::dlsym(library, c"vkGetInstanceProcAddr".as_ptr()) };
-        (!gipa.is_null()).then(|| Host { library: library as usize, get_instance_proc_addr: unsafe { std::mem::transmute(gipa) } })
+        (!gipa.is_null()).then(|| Host { library: library as usize, get_instance_proc_addr: unsafe { std::mem::transmute::<*mut c_void, GetInstanceProcAddr>(gipa) } })
     })
     .as_ref()
 }
@@ -153,7 +153,11 @@ unsafe extern "system" fn create_instance(info: *const vk::InstanceCreateInfo, a
     info.pp_enabled_extension_names = pointers.as_ptr();
     info.enabled_extension_count = pointers.len() as u32;
     log!("vulkan: creating an instance with {}", names.iter().map(|n| n.to_string_lossy()).collect::<Vec<_>>().join(" "));
-    let result = unsafe { create(&info, allocator, out) };
+    let routed = host().and_then(|h| unsafe { crate::xr::create_vulkan_instance(h.get_instance_proc_addr as usize, &info, out) });
+    let result = match routed {
+        Some(result) => result,
+        None => unsafe { create(&info, allocator, out) },
+    };
     if result == vk::Result::SUCCESS {
         INSTANCES.lock().unwrap_or_else(|e| e.into_inner()).push(unsafe { *out });
     } else {
@@ -192,7 +196,11 @@ unsafe extern "system" fn create_device(
     let pointers: Vec<*const c_char> = names.iter().map(|n| n.as_ptr()).collect();
     info.pp_enabled_extension_names = pointers.as_ptr();
     info.enabled_extension_count = pointers.len() as u32;
-    let result = unsafe { create(physical, &info, allocator, out) };
+    let routed = host().and_then(|h| unsafe { crate::xr::create_vulkan_device(h.get_instance_proc_addr as usize, physical, &info, out) });
+    let result = match routed {
+        Some(result) => result,
+        None => unsafe { create(physical, &info, allocator, out) },
+    };
     if result == vk::Result::SUCCESS
         && let Some(host) = host()
     {
@@ -206,6 +214,7 @@ unsafe extern "system" fn create_device(
 }
 
 unsafe extern "system" fn destroy_device(device: vk::Device, allocator: *const vk::AllocationCallbacks) {
+    crate::xr::device_destroyed(device);
     if device == vk::Device::null() || unsafe { super::present::destroy_registered_device(device, allocator) } {
         return;
     }
@@ -341,6 +350,11 @@ fn device_override(name: &CStr) -> Option<usize> {
         b"vkQueuePresentKHR" => present::queue_present as *const () as usize,
         b"vkGetDeviceQueue" => get_device_queue as *const () as usize,
         b"vkGetDeviceQueue2" => get_device_queue2 as *const () as usize,
+        b"vkCreateImage" if crate::xr::active() => crate::xr::create_image as *const () as usize,
+        b"vkCreateImageView" if crate::xr::active() => crate::xr::create_image_view as *const () as usize,
+        b"vkCreateFramebuffer" if crate::xr::active() => crate::xr::create_framebuffer as *const () as usize,
+        b"vkCreateRenderPass" if crate::xr::active() => crate::xr::create_render_pass as *const () as usize,
+        b"vkCmdBeginRenderPass" if crate::xr::active() => crate::xr::cmd_begin_render_pass as *const () as usize,
         _ => return None,
     })
 }
@@ -387,6 +401,11 @@ pub fn lookup(name: &str) -> Option<usize> {
     }
     let address = unsafe { libc::dlsym(host()?.library as *mut c_void, name.as_ptr()) } as usize;
     (address != 0).then(|| device_override(&name).unwrap_or(address))
+}
+
+pub fn host_symbol(name: &CStr) -> Option<usize> {
+    let address = unsafe { libc::dlsym(host()?.library as *mut c_void, name.as_ptr()) } as usize;
+    (address != 0).then_some(address)
 }
 
 pub fn available() -> bool {

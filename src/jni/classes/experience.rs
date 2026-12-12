@@ -110,7 +110,7 @@ impl JoinRequest {
             ("surface", Value::Object(surface)),
             ("username", Value::Object(string(&user.username))),
             ("isUnder13", Value::Boolean(user.is_under_13)),
-            ("vrContext", Value::Object(0)),
+            ("vrContext", Value::Object(if crate::vr_device::active() { crate::vr_device::activity() } else { 0 })),
             ("isoContext", Value::Object(string(iso_context))),
             ("gameId", Value::Object(string(string_field(&self.payload, "gameInstanceId")?))),
         ];

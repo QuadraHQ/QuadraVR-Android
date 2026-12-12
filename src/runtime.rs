@@ -36,11 +36,15 @@ fn call_native(class: &str, method: &str, args: &[usize]) -> Result<usize> {
 }
 
 fn call_native_in(class_path: &str, method: &str, args: &[usize]) -> Result<usize> {
+    call_native_with_receiver(jni::class(class_path), class_path, method, args)
+}
+
+fn call_native_with_receiver(receiver: Handle, class_path: &str, method: &str, args: &[usize]) -> Result<usize> {
     let class = class_path.rsplit('/').next().unwrap_or(class_path);
     let address = native_address_in(class_path, method)?;
     let mut slots = [0usize; 8];
     slots[0] = jni::java_env() as usize;
-    slots[1] = jni::class(class_path);
+    slots[1] = receiver;
     slots[2..2 + args.len()].copy_from_slice(args);
     type Native = extern "C" fn(usize, usize, usize, usize, usize, usize, usize, usize) -> usize;
     let native: Native = unsafe { std::mem::transmute(address) };
@@ -55,6 +59,17 @@ fn call_native_in(class_path: &str, method: &str, args: &[usize]) -> Result<usiz
 fn load_roblox(library: &Path, splash: &Splash) -> Result<&'static LoadedLibrary> {
     log!("runtime: loading {}", library.display());
     let roblox = loader::load(library, &bionic::resolve)?;
+    if crate::options::vr() {
+        if std::env::var_os("QUADRAHQ_VR_EMULATE").is_none()
+            && let Err(error) = crate::xr::init()
+        {
+            log!("xr: {error:#}; the headset will not show Roblox");
+        }
+        match crate::vr_device::install(library, roblox.base) {
+            Ok(()) => {}
+            Err(error) => log!("vr: {error:#}; starting without VR"),
+        }
+    }
     let roblox = ROBLOX.get_or_init(|| roblox);
     log!("runtime: {} exports", roblox.exports().count());
     if std::env::var_os("QUADRAHQ_VR_GDB").is_some() {
@@ -66,6 +81,7 @@ fn load_roblox(library: &Path, splash: &Splash) -> Result<&'static LoadedLibrary
             splash.set_status(&format!("running Roblox's static constructors ({done}/{total})"));
         }
     });
+    crate::vr_device::mark_vr_app_build();
     let on_load = roblox.symbol("JNI_OnLoad").context("libroblox.so has no JNI_OnLoad")?;
     let on_load: extern "C" fn(*mut jni::Vm, *mut std::ffi::c_void) -> jni::Jint = unsafe { std::mem::transmute(on_load) };
     let version = on_load(jni::java_vm(), std::ptr::null_mut());
@@ -75,6 +91,9 @@ fn load_roblox(library: &Path, splash: &Splash) -> Result<&'static LoadedLibrary
 
 fn set_directories() -> Result<()> {
     let data = &device::get().data_dir;
+    if crate::vr_device::active() {
+        crate::vr_device::enable_vr_in_user_settings(&data.join("files/appData"));
+    }
     let path = |relative: &str| -> Result<String> {
         let dir = data.join(relative);
         std::fs::create_dir_all(&dir)?;
@@ -83,8 +102,15 @@ fn set_directories() -> Result<()> {
     let (files, cache, external, external_root) = (path("files")?, path("cache")?, path("external/files")?, path("external")?);
     let preferences = data.join("shared_prefs/prefs.xml");
     std::fs::create_dir_all(data.join("shared_prefs"))?;
+    call_native("NativeSettingsInterface", "nativeSetExceptionReasonFilename", &[jni::string(device::EXCEPTION_REASON_FILE)])?;
+    call_native("NativeSettingsInterface", "nativeSetBaseUrl", &[jni::string(device::BASE_URL), jni::string(device::API_URL)])?;
+    call_native("NativeSettingsInterface", "nativeSetRobloxChannel", &[jni::string(device::ROBLOX_CHANNEL)])?;
+    call_native("NativeSettingsInterface", "nativeOverrideChannelPlatformName", &[jni::string(device::CHANNEL_PLATFORM_NAME)])?;
     call_native("NativeSettingsInterface", "nativeSetCacheDirectory", &[jni::string(cache)])?;
     call_native("NativeSettingsInterface", "nativeSetFilesDirectory", &[jni::string(files)])?;
+    call_native("NativeSettingsInterface", "nativeInitFastLog", &[])?;
+    call_native("NativeSettingsInterface", "nativeSetRobloxVersion", &[jni::string(device::get().app_version.clone())])?;
+    log!("runtime: Roblox version {}", device::get().app_version);
     call_native("NativeSettingsInterface", "nativeSetExternalDirectory", &[jni::string(external)])?;
     call_native("NativeSettingsInterface", "nativeSetBaseDataDirectories", &[jni::string(data.to_string_lossy()), jni::string(external_root)])?;
     call_native("NativeSettingsInterface", "nativeSetPreferencesFile", &[jni::string(preferences.to_string_lossy())])?;
@@ -102,6 +128,8 @@ fn start_engine(splash: &Splash) -> Result<()> {
         &[jni::string(client_settings), jni::string(settings::local_overrides()), jni::string(settings::APPLICATION_NAME)],
     )? as i32;
     log!("runtime: nativeInitClientSettings returned {status}");
+    crate::vr_device::enable_emulator_flag();
+    crate::vr_device::mark_vr_app_build();
     if status != 0 {
         bail!("Roblox rejected the client settings (status {status})");
     }
@@ -160,6 +188,36 @@ fn platform_params() -> Handle {
     )
 }
 
+pub fn save_sign_in() -> Result<()> {
+    save_session(crate::cookie_store::Change::SignedIn)
+}
+
+pub fn save_sign_out() -> Result<()> {
+    save_session(crate::cookie_store::Change::SignedOut)
+}
+
+fn save_session(change: crate::cookie_store::Change) -> Result<()> {
+    let Some(target) = crate::account::save_target() else {
+        log!("account: no Quadra prefix to save the sign-in to");
+        return Ok(());
+    };
+    let cookies = call_native("NativeSettingsInterface", "nativeGetCookiesForDomain", &[jni::string(device::BASE_URL)])?;
+    let header = jni::heap::with_heap(|h| h.string_text(cookies)).unwrap_or_default();
+    let cookies = crate::cookie_store::with_pushed(crate::cookie_store::parse_header(&header));
+    let has_session = cookies.iter().any(|(name, _)| name == crate::cookie_store::SESSION_COOKIE);
+    if change == crate::cookie_store::Change::SignedIn && !has_session {
+        log!("account: no new session from Roblox; the saved sign-in is unchanged");
+        return Ok(());
+    }
+    match crate::cookie_store::save(&target, &cookies, change) {
+        Ok(true) if change == crate::cookie_store::Change::SignedIn => log!("account: saved the new sign-in to {}", target.display()),
+        Ok(true) => log!("account: removed the sign-in from {}", target.display()),
+        Ok(false) => {}
+        Err(error) => log!("account: could not save the sign-in: {error:#}"),
+    }
+    Ok(())
+}
+
 pub fn answer_webview_user_agent() -> Result<()> {
     call_native("NativeGLInterface", "setWebviewUserAgent", &[jni::string(device::user_agent())])?;
     Ok(())
@@ -167,6 +225,15 @@ pub fn answer_webview_user_agent() -> Result<()> {
 
 pub fn answer_advertising_id() -> Result<()> {
     call_native("NativeGLInterface", "setMobileAdvertisingId", &[jni::string("")])?;
+    Ok(())
+}
+
+const JNI_COOKIE_PROTOCOL: &str = "com/roblox/universalapp/cookie/JNICookieProtocol";
+
+fn listen_for_engine_cookies() -> Result<()> {
+    let protocol = jni::record(JNI_COOKIE_PROTOCOL, &[]);
+    let handler = jni::record(jni::classes::roblox::COOKIE_HANDLER, &[]);
+    call_native_with_receiver(protocol, JNI_COOKIE_PROTOCOL, "updateOnSetCookieHandler", &[handler])?;
     Ok(())
 }
 
@@ -182,6 +249,7 @@ fn push_sign_in() -> Result<()> {
 }
 
 fn start_app_bridge() -> Result<()> {
+    listen_for_engine_cookies()?;
     let is_first_install = 0;
     call_native("NativeSettingsInterface", "nativeSetDeviceInfo", &[device_params()])?;
     call_native("NativeAppBridgeInterface", "setIsFirstInstall", &[is_first_install])?;
@@ -212,11 +280,11 @@ fn create_data_model(splash: &Splash) -> Result<()> {
             ("deviceParams", Value::Object(device_params())),
             ("isPotato", Value::Boolean(false)),
             ("isTablet", Value::Boolean(false)),
-            ("isVrDevice", Value::Boolean(false)),
+            ("isVrDevice", Value::Boolean(crate::vr_device::active())),
             ("pioneerPlaceId", Value::Long(0)),
             ("platformParams", Value::Object(platform_params())),
             ("userAgent", Value::Object(jni::string(device::user_agent()))),
-            ("vrContext", Value::Object(0)),
+            ("vrContext", Value::Object(if crate::vr_device::active() { crate::vr_device::activity() } else { 0 })),
         ],
     );
     call_native("NativeGLInterface", "nativeAppBridgeV2InitWithParams", &[init_params])?;
@@ -244,12 +312,14 @@ fn activity_lifecycle(stages: &[&str]) -> Result<()> {
 }
 
 fn pass_refresh_rate() -> Result<()> {
-    let rate = window::surface().map_or(60.0, |s| s.refresh_rate());
-    let rates = jni::float_array(&[rate]);
+    let display = window::surface().map_or(60.0, |s| s.refresh_rate());
+    let limit = crate::options::fps_limit();
+    let rate = limit.target(display);
+    let rates = jni::float_array(&if rate == display { vec![display] } else { vec![display, rate] });
     call_native("NativeGLInterface", "nativePassSupportedRefreshRates", &[rates])?;
     let pass_current: extern "C" fn(*mut jni::Env, Handle, f32) = unsafe { std::mem::transmute(native_address("NativeGLInterface", "nativePassCurrentDisplayRefreshRate")?) };
     pass_current(jni::java_env(), jni::class(&format!("{JNI_PACKAGE}/NativeGLInterface")), rate);
-    log!("runtime: display refresh rate {rate} Hz");
+    log!("runtime: display refresh rate {display} Hz, frame rate target {rate} ({limit:?})");
     Ok(())
 }
 
@@ -261,6 +331,7 @@ fn start_app(splash: &Splash, surface: Handle) -> Result<()> {
 }
 
 fn show_app(surface: Handle) -> Result<()> {
+    crate::loading_screen::hand_window_to_roblox();
     call_native("NativeGLInterface", "setTaskSchedulerBackgroundMode", &[0, jni::string("ASMA.start")])?;
     let user = crate::account::session_user();
     let text = |s: &str| Value::Object(jni::string(s));
@@ -276,7 +347,7 @@ fn show_app(surface: Handle) -> Result<()> {
             ("selectedTheme", text("dark")),
             ("surface", Value::Object(surface)),
             ("username", text(&user.username)),
-            ("vrContext", Value::Object(0)),
+            ("vrContext", Value::Object(if crate::vr_device::active() { crate::vr_device::activity() } else { 0 })),
         ],
     );
     remember_size_given_to_roblox();
@@ -308,6 +379,7 @@ fn subscribe_to_experience_launches() -> Result<()> {
 }
 
 fn start_game(surface: Handle, payload: &str) -> Result<()> {
+    crate::vr_device::mark_vr_app_build();
     let request = JoinRequest::parse(payload)?;
     let user = crate::account::session_user();
     let params = request.start_game_params(surface, platform_params(), device_params(), &user)?;
@@ -325,11 +397,16 @@ fn start_game(surface: Handle, payload: &str) -> Result<()> {
     Ok(())
 }
 
+type MouseMove = extern "C" fn(*mut jni::Env, Handle, f32, f32, f32, f32);
+type MouseButton = extern "C" fn(*mut jni::Env, Handle, f32, f32, u8, i32);
+type MouseWheel = extern "C" fn(*mut jni::Env, Handle, f32, f32, f32);
+type KeyEvent = extern "C" fn(*mut jni::Env, Handle, u8, i32, i32, u8);
+
 struct Input {
-    mouse_move: extern "C" fn(*mut jni::Env, Handle, f32, f32, f32, f32),
-    mouse_button: extern "C" fn(*mut jni::Env, Handle, f32, f32, u8, i32),
-    mouse_wheel: extern "C" fn(*mut jni::Env, Handle, f32, f32, f32),
-    key: extern "C" fn(*mut jni::Env, Handle, u8, i32, i32, u8),
+    mouse_move: MouseMove,
+    mouse_button: MouseButton,
+    mouse_wheel: MouseWheel,
+    key: KeyEvent,
     input_class: Handle,
     gl_class: Handle,
 }
@@ -338,10 +415,10 @@ impl Input {
     fn new() -> Result<Input> {
         unsafe {
             Ok(Input {
-                mouse_move: std::mem::transmute(native_address(INPUT_CLASS, "nativePassMouseMove")?),
-                mouse_button: std::mem::transmute(native_address(INPUT_CLASS, "nativePassMouseButton")?),
-                mouse_wheel: std::mem::transmute(native_address(INPUT_CLASS, "nativePassMouseWheel")?),
-                key: std::mem::transmute(native_address("NativeGLInterface", "nativePassKeyEvent")?),
+                mouse_move: std::mem::transmute::<usize, MouseMove>(native_address(INPUT_CLASS, "nativePassMouseMove")?),
+                mouse_button: std::mem::transmute::<usize, MouseButton>(native_address(INPUT_CLASS, "nativePassMouseButton")?),
+                mouse_wheel: std::mem::transmute::<usize, MouseWheel>(native_address(INPUT_CLASS, "nativePassMouseWheel")?),
+                key: std::mem::transmute::<usize, KeyEvent>(native_address("NativeGLInterface", "nativePassKeyEvent")?),
                 input_class: jni::class(&format!("{JNI_PACKAGE}/{INPUT_CLASS}")),
                 gl_class: jni::class(&format!("{JNI_PACKAGE}/NativeGLInterface")),
             })
@@ -525,8 +602,8 @@ fn run_ui_loop(surface: Handle) -> Result<()> {
     }
 }
 
-pub fn run(library: &Path) -> Result<()> {
-    let splash = Splash::start("loading libroblox.so");
+pub fn run(library: &Path, splash: Splash) -> Result<()> {
+    splash.set_status("loading libroblox.so");
     crash::install();
     device::init(library);
     if !device::get().asset_folder.is_dir() {

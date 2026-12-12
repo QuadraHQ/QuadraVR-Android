@@ -71,7 +71,7 @@ extern "C" fn on_fatal_signal(signal: c_int, info: *mut libc::siginfo_t, context
             None => return_addresses.push((value, 1)),
         }
     }
-    return_addresses.sort_by(|a, b| b.1.cmp(&a.1));
+    return_addresses.sort_by_key(|entry| std::cmp::Reverse(entry.1));
     for (addr, count) in return_addresses.iter().take(16) {
         report.push_str(&format!("  {count:5}x {}\n", describe(*addr)));
     }

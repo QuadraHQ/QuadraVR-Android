@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 const LOGO_W: usize = 60;
 const LOGO_H: usize = 26;
-const SECONDS_PER_TURN: f32 = 3.2;
+pub const SECONDS_PER_TURN: f32 = 3.2;
 const FPS: u64 = 30;
 
 const WORDMARK_LETTERS: &[(char, [&str; 6])] = &[
@@ -131,9 +131,42 @@ fn render_logo(angle: f32) -> Vec<Vec<Cell>> {
     grid
 }
 
+const WORDMARK_COLOR: Rgb = Rgb(0xff, 0xff, 0xff);
+const STATUS_COLOR: Rgb = Rgb(0x9a, 0x96, 0xa6);
+
+pub fn cells(angle: f32, status: &str) -> Vec<Vec<(char, [u8; 3])>> {
+    let paint = |text: &str, Rgb(r, g, b): Rgb| text.chars().map(|ch| (ch, [r, g, b])).collect::<Vec<_>>();
+    let mut rows: Vec<Vec<(char, [u8; 3])>> = render_logo(angle)
+        .into_iter()
+        .map(|row| {
+            row.into_iter()
+                .map(|cell| match cell_style(cell, true) {
+                    (ch, Some(Rgb(r, g, b))) => (ch, [r, g, b]),
+                    (ch, None) => (ch, [0, 0, 0]),
+                })
+                .collect()
+        })
+        .collect();
+    rows.push(Vec::new());
+    rows.extend(wordmark("quadrahq").iter().map(|row| paint(row, WORDMARK_COLOR)));
+    rows.push(Vec::new());
+    rows.push(paint(status, STATUS_COLOR));
+    rows
+}
+
 fn cell_glyph(cell: Cell, color: bool, out: &mut String) {
+    let (ch, rgb) = cell_style(cell, color);
+    match (color, rgb) {
+        (true, Some(Rgb(r, g, b))) => {
+            out.push_str(&format!("\x1b[38;2;{r};{g};{b}m{ch}"));
+        }
+        _ => out.push(ch),
+    }
+}
+
+fn cell_style(cell: Cell, color: bool) -> (char, Option<Rgb>) {
     const RAMP: &[u8] = b".:-=+";
-    let (ch, rgb) = match cell {
+    match cell {
         Cell::Empty => (' ', None),
         Cell::Edge => ('|', Some(LINE.scale(0.8))),
         Cell::Core => (if color { '#' } else { ' ' }, Some(CORE)),
@@ -142,12 +175,6 @@ fn cell_glyph(cell: Cell, color: bool, out: &mut String) {
             let i = ((shade * (RAMP.len() - 1) as f32).round() as usize).min(RAMP.len() - 1);
             (RAMP[i] as char, Some(c.scale(0.5 + 0.5 * shade)))
         }
-    };
-    match (color, rgb) {
-        (true, Some(Rgb(r, g, b))) => {
-            out.push_str(&format!("\x1b[38;2;{r};{g};{b}m{ch}"));
-        }
-        _ => out.push(ch),
     }
 }
 
@@ -207,6 +234,7 @@ pub struct Splash {
 
 impl Splash {
     pub fn start(status: &str) -> Splash {
+        crate::loading_screen::set_status(status);
         let status = Arc::new(Mutex::new(status.to_string()));
         let stop = Arc::new(AtomicBool::new(false));
         let animated = std::io::stderr().is_terminal() && std::env::var_os("QUADRAHQ_VR_NO_SPLASH").is_none();
@@ -222,9 +250,16 @@ impl Splash {
     }
 
     pub fn set_status(&self, text: &str) {
+        crate::loading_screen::set_status(text);
         *self.status.lock().unwrap() = text.to_string();
         if self.thread.is_none() {
             eprintln!("quadrahq-vr: {text}");
+        }
+    }
+
+    pub fn hold(&self, duration: Duration) {
+        if self.thread.is_some() {
+            std::thread::sleep(duration);
         }
     }
 

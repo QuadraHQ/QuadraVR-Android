@@ -15,6 +15,9 @@ pub fn log_dir() -> PathBuf {
 }
 
 fn file() -> Option<&'static Mutex<File>> {
+    if cfg!(test) {
+        return None;
+    }
     FILE.get_or_init(|| {
         let dir = log_dir();
         std::fs::create_dir_all(&dir).ok()?;

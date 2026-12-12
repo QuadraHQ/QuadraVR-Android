@@ -62,6 +62,7 @@ return to the app. Game audio is still in development.
 - Stage 2: done. Client settings apply, the task scheduler and engine start, and the data model is created.
 - Stage 3: the Roblox app renders in a window on Wayland and X11 through Vulkan. Mouse, keyboard, and text input are forwarded.
 - Stage 4: saved sign-in and the JNI game handoff are implemented. Audio support is still in development.
+- Stage 5: Roblox VR runs in the headset through OpenXR (tested with WiVRn and a Quest 2): head tracking, both eyes, controllers, buttons, hand haptics, and a desktop mirror of the left eye. `--flat` starts without VR; `QUADRAHQ_VR_EMULATE=1` runs the VR device without a headset.
 
 ## Tools
 
