@@ -9,29 +9,55 @@ mod inspect;
 mod jni;
 mod loader;
 mod log;
+mod payload;
 mod runtime;
 mod settings;
 mod splash;
 mod stubs;
 mod window;
 
-use std::path::PathBuf;
+use std::path::Path;
 use std::time::Duration;
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 
-const USAGE: &str = "usage:
-  quadrahq-vr run <libroblox.so>    load Roblox and start its engine
+use crate::splash::Splash;
+
+const USAGE: &str = "Usage:
+  quadrahq-vr                     install the Android payload if needed and start Roblox
+  quadrahq-vr run [libroblox.so]   start Roblox with the managed payload or a supplied library
   quadrahq-vr inspect <lib.so>      list a library's imports and JNI entry points
   quadrahq-vr splash [seconds]      show the loading screen (default 10 s)
-  quadrahq-vr splash --frames <n>   print n still frames of one turn, no color";
+  quadrahq-vr splash --frames <n>   print n still frames of one turn, no color
+  quadrahq-vr --help               show this help
+  quadrahq-vr --version            show the runtime version";
+
+fn launch(library: Option<&Path>) -> Result<()> {
+    let library = if let Some(path) = library {
+        path.to_path_buf()
+    } else {
+        let splash = Splash::start("checking the Roblox Android installation");
+        payload::prepare(|status| splash.set_status(status)).context("could not prepare Roblox Android")?
+    };
+    let library = library.canonicalize().with_context(|| format!("could not open {}", library.display()))?;
+    window::run(library)
+}
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
-        ["run", path] => window::run(PathBuf::from(path)),
-        ["inspect", path] => inspect::run(&PathBuf::from(path)),
+        [] | ["run"] => launch(None),
+        ["run", path] => launch(Some(Path::new(path))),
+        ["inspect", path] => inspect::run(Path::new(path)),
+        ["-h" | "--help" | "help"] => {
+            println!("{USAGE}");
+            Ok(())
+        }
+        ["-V" | "--version"] => {
+            println!("quadrahq-vr {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
         ["splash", "--frames", n] => {
             let n: usize = n.parse()?;
             for i in 0..n {
@@ -45,7 +71,7 @@ fn main() -> Result<()> {
         }
         ["splash", rest @ ..] => {
             let secs: f32 = rest.first().map(|s| s.parse()).transpose()?.unwrap_or(10.0);
-            let splash = splash::Splash::start("loading libroblox.so");
+            let splash = Splash::start("loading libroblox.so");
             std::thread::sleep(Duration::from_secs_f32(secs / 2.0));
             splash.set_status("starting the Roblox engine");
             std::thread::sleep(Duration::from_secs_f32(secs / 2.0));

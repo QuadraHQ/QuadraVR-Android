@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
 use ash::vk::{self, Handle as _};
 
@@ -10,6 +10,7 @@ const FENCE_TIMEOUT: u64 = 2_000_000_000;
 const PREFERRED_HOST_IMAGES: u32 = 3;
 
 pub struct DeviceContext {
+    instance: vk::Instance,
     device: ash::Device,
     swapchain_fn: ash::khr::swapchain::Device,
     surface_fn: ash::khr::surface::Instance,
@@ -19,10 +20,14 @@ pub struct DeviceContext {
     last_queue: Mutex<vk::Queue>,
 }
 
-static DEVICES: Mutex<Vec<(u64, Arc<DeviceContext>)>> = Mutex::new(Vec::new());
+static DEVICES: LazyLock<Mutex<HashMap<vk::Device, Arc<DeviceContext>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn device_context(device: vk::Device) -> Option<Arc<DeviceContext>> {
-    DEVICES.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(d, _)| *d == device.as_raw()).map(|(_, c)| c.clone())
+    DEVICES.lock().unwrap_or_else(|e| e.into_inner()).get(&device).cloned()
+}
+
+pub fn device_instance(device: vk::Device) -> Option<vk::Instance> {
+    device_context(device).map(|context| context.instance)
 }
 
 pub fn register_device(get_instance_proc_addr: vk::PFN_vkGetInstanceProcAddr, instance: vk::Instance, physical: vk::PhysicalDevice, device: vk::Device) {
@@ -31,6 +36,7 @@ pub fn register_device(get_instance_proc_addr: vk::PFN_vkGetInstanceProcAddr, in
     let instance = unsafe { ash::Instance::load(&static_fn, instance) };
     let loaded = unsafe { ash::Device::load(instance.fp_v1_0(), device) };
     let context = DeviceContext {
+        instance: instance.handle(),
         swapchain_fn: ash::khr::swapchain::Device::new(&instance, &loaded),
         surface_fn: ash::khr::surface::Instance::new(&entry, &instance),
         memory: unsafe { instance.get_physical_device_memory_properties(physical) },
@@ -39,13 +45,38 @@ pub fn register_device(get_instance_proc_addr: vk::PFN_vkGetInstanceProcAddr, in
         queue_families: Mutex::new(HashMap::new()),
         last_queue: Mutex::new(vk::Queue::null()),
     };
-    DEVICES.lock().unwrap_or_else(|e| e.into_inner()).push((device.as_raw(), Arc::new(context)));
+    DEVICES.lock().unwrap_or_else(|e| e.into_inner()).insert(device, Arc::new(context));
+    log!("vulkan: registered device {device:?} on instance {:?}", instance.handle());
 }
 
 struct HostChain {
+    context: Arc<DeviceContext>,
+    config: HostConfig,
+    owner: u64,
     swapchain: vk::SwapchainKHR,
     images: Vec<vk::Image>,
     extent: vk::Extent2D,
+    window_size: Option<(u32, u32)>,
+    needs_rebuild: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct HostConfig {
+    surface: vk::SurfaceKHR,
+    format: vk::Format,
+    color_space: vk::ColorSpaceKHR,
+    present_mode: vk::PresentModeKHR,
+}
+
+static WINDOW_CHAIN: Mutex<Option<HostChain>> = Mutex::new(None);
+
+pub fn retire_surface(instance: vk::Instance, surface: vk::SurfaceKHR) {
+    let mut window_chain = WINDOW_CHAIN.lock().unwrap_or_else(|e| e.into_inner());
+    if window_chain.as_ref().is_some_and(|host| host.context.instance == instance && host.config.surface == surface)
+        && let Some(host) = window_chain.take()
+    {
+        destroy_host_chain(host);
+    }
 }
 
 struct ProxyImage {
@@ -112,17 +143,13 @@ fn stage_input_bar(context: &DeviceContext, image: &mut ProxyImage, width: u32, 
 }
 
 struct Proxy {
+    handle: u64,
     context: Arc<DeviceContext>,
-    surface: vk::SurfaceKHR,
-    format: vk::Format,
-    color_space: vk::ColorSpaceKHR,
-    present_mode: vk::PresentModeKHR,
+    config: HostConfig,
     extent: vk::Extent2D,
     images: Vec<ProxyImage>,
     next_image: usize,
     command_pool: vk::CommandPool,
-    host: Option<HostChain>,
-    host_needs_rebuild: bool,
 }
 
 static PROXIES: Mutex<Vec<(u64, Arc<Mutex<Proxy>>)>> = Mutex::new(Vec::new());
@@ -161,40 +188,64 @@ fn host_extent(context: &DeviceContext, surface: vk::SurfaceKHR) -> Result<(vk::
     Ok((capabilities, capabilities.current_extent))
 }
 
-fn build_host_chain(proxy: &mut Proxy) -> Result<(), vk::Result> {
-    let context = proxy.context.clone();
-    let (capabilities, extent) = host_extent(&context, proxy.surface)?;
+fn destroy_host_chain(host: HostChain) {
+    unsafe {
+        let _ = host.context.device.device_wait_idle();
+        host.context.swapchain_fn.destroy_swapchain(host.swapchain, None);
+    }
+}
+
+fn build_host_chain(window_chain: &mut Option<HostChain>, proxy: &Proxy, window_size: Option<(u32, u32)>) -> Result<(), vk::Result> {
+    let context = &proxy.context;
+    let (capabilities, extent) = host_extent(context, proxy.config.surface)?;
     if extent.width == 0 || extent.height == 0 {
         return Err(vk::Result::ERROR_OUT_OF_DATE_KHR);
     }
     let max_images = if capabilities.max_image_count == 0 { u32::MAX } else { capabilities.max_image_count };
-    let old = proxy.host.as_ref().map_or(vk::SwapchainKHR::null(), |h| h.swapchain);
+    let old = match window_chain.take() {
+        Some(host) if !Arc::ptr_eq(context, &host.context) || proxy.config.surface != host.config.surface => {
+            destroy_host_chain(host);
+            None
+        }
+        old => old,
+    };
     let info = vk::SwapchainCreateInfoKHR::default()
-        .surface(proxy.surface)
+        .surface(proxy.config.surface)
         .min_image_count(PREFERRED_HOST_IMAGES.max(capabilities.min_image_count).min(max_images))
-        .image_format(proxy.format)
-        .image_color_space(proxy.color_space)
+        .image_format(proxy.config.format)
+        .image_color_space(proxy.config.color_space)
         .image_extent(extent)
         .image_array_layers(1)
         .image_usage(vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::COLOR_ATTACHMENT)
         .image_sharing_mode(vk::SharingMode::EXCLUSIVE)
         .pre_transform(capabilities.current_transform)
         .composite_alpha(vk::CompositeAlphaFlagsKHR::OPAQUE)
-        .present_mode(proxy.present_mode)
+        .present_mode(proxy.config.present_mode)
         .clipped(true)
-        .old_swapchain(old);
-    let swapchain = unsafe { context.swapchain_fn.create_swapchain(&info, None)? };
-    if old != vk::SwapchainKHR::null() {
-        let queue = *context.last_queue.lock().unwrap_or_else(|e| e.into_inner());
-        unsafe {
-            let _ = context.device.queue_wait_idle(queue);
-            context.swapchain_fn.destroy_swapchain(old, None);
-        }
+        .old_swapchain(old.as_ref().map_or(vk::SwapchainKHR::null(), |host| host.swapchain));
+    let created = unsafe { context.swapchain_fn.create_swapchain(&info, None) };
+    if let Some(host) = old {
+        destroy_host_chain(host);
     }
-    let images = unsafe { context.swapchain_fn.get_swapchain_images(swapchain)? };
+    let swapchain = created?;
+    let images = match unsafe { context.swapchain_fn.get_swapchain_images(swapchain) } {
+        Ok(images) => images,
+        Err(error) => {
+            unsafe { context.swapchain_fn.destroy_swapchain(swapchain, None) };
+            return Err(error);
+        }
+    };
     log!("present: window swapchain {}x{} with {} images", extent.width, extent.height, images.len());
-    proxy.host = Some(HostChain { swapchain, images, extent });
-    proxy.host_needs_rebuild = false;
+    *window_chain = Some(HostChain {
+        context: context.clone(),
+        config: proxy.config,
+        owner: proxy.handle,
+        swapchain,
+        images,
+        extent,
+        window_size,
+        needs_rebuild: false,
+    });
     Ok(())
 }
 
@@ -260,23 +311,21 @@ pub unsafe extern "system" fn create_swapchain(
         Ok(images) => images,
         Err(error) => return error,
     };
-    let mut proxy = Proxy {
+    let handle = next_proxy_handle();
+    let proxy = Proxy {
+        handle,
         context,
-        surface: info.surface,
-        format: info.image_format,
-        color_space: info.image_color_space,
-        present_mode: info.present_mode,
+        config: HostConfig {
+            surface: info.surface,
+            format: info.image_format,
+            color_space: info.image_color_space,
+            present_mode: info.present_mode,
+        },
         extent: info.image_extent,
         images,
         next_image: 0,
         command_pool,
-        host: None,
-        host_needs_rebuild: true,
     };
-    if let Err(error) = build_host_chain(&mut proxy) {
-        log!("present: building the window swapchain failed: {error:?}");
-    }
-    let handle = next_proxy_handle();
     log!("present: Roblox swapchain {handle:#x} {}x{} with {} images", info.image_extent.width, info.image_extent.height, proxy.images.len());
     PROXIES.lock().unwrap_or_else(|e| e.into_inner()).push((handle, Arc::new(Mutex::new(proxy))));
     unsafe { *out = vk::SwapchainKHR::from_raw(handle) };
@@ -292,8 +341,21 @@ pub unsafe extern "system" fn destroy_swapchain(_device: vk::Device, handle: vk:
     let Some(proxy) = removed else { return };
     let proxy = proxy.lock().unwrap_or_else(|e| e.into_inner());
     let context = &proxy.context;
+    {
+        let mut window_chain = WINDOW_CHAIN.lock().unwrap_or_else(|e| e.into_inner());
+        unsafe { let _ = context.device.device_wait_idle(); }
+        if window_chain.as_ref().is_some_and(|host| host.owner == proxy.handle)
+            && let Some(host) = window_chain.take()
+        {
+            unsafe { context.swapchain_fn.destroy_swapchain(host.swapchain, None) };
+        }
+    }
+    destroy_proxy_resources(&proxy);
+}
+
+fn destroy_proxy_resources(proxy: &Proxy) {
+    let context = &proxy.context;
     unsafe {
-        let _ = context.device.device_wait_idle();
         for image in &proxy.images {
             context.device.destroy_fence(image.in_flight, None);
             context.device.destroy_semaphore(image.host_acquired, None);
@@ -305,10 +367,35 @@ pub unsafe extern "system" fn destroy_swapchain(_device: vk::Device, handle: vk:
             }
         }
         context.device.destroy_command_pool(proxy.command_pool, None);
-        if let Some(host) = &proxy.host {
-            context.swapchain_fn.destroy_swapchain(host.swapchain, None);
+    }
+}
+
+pub unsafe fn destroy_registered_device(device: vk::Device, allocator: *const vk::AllocationCallbacks) -> bool {
+    let context = DEVICES.lock().unwrap_or_else(|e| e.into_inner()).remove(&device);
+    let Some(context) = context else { return false };
+    let mut removed = Vec::new();
+    PROXIES.lock().unwrap_or_else(|e| e.into_inner()).retain(|(_, proxy)| {
+        let belongs_to_device = Arc::ptr_eq(&proxy.lock().unwrap_or_else(|e| e.into_inner()).context, &context);
+        if belongs_to_device {
+            removed.push(proxy.clone());
+        }
+        !belongs_to_device
+    });
+    {
+        let mut window_chain = WINDOW_CHAIN.lock().unwrap_or_else(|e| e.into_inner());
+        unsafe { let _ = context.device.device_wait_idle(); }
+        if window_chain.as_ref().is_some_and(|host| Arc::ptr_eq(&host.context, &context))
+            && let Some(host) = window_chain.take()
+        {
+            unsafe { context.swapchain_fn.destroy_swapchain(host.swapchain, None) };
         }
     }
+    for proxy in removed {
+        destroy_proxy_resources(&proxy.lock().unwrap_or_else(|e| e.into_inner()));
+    }
+    unsafe { (context.device.fp_v1_0().destroy_device)(device, allocator) };
+    log!("vulkan: destroyed device {device:?}");
+    true
 }
 
 pub unsafe extern "system" fn get_swapchain_images(_device: vk::Device, handle: vk::SwapchainKHR, count: *mut u32, out: *mut vk::Image) -> vk::Result {
@@ -432,24 +519,25 @@ fn record_copy(
     Ok(())
 }
 
-fn host_chain_is_stale(proxy: &Proxy) -> bool {
-    let Some(host) = &proxy.host else { return true };
-    let window_size = window::surface().map(|s| s.size());
-    proxy.host_needs_rebuild || window_size.is_some_and(|(w, h)| (w, h) != (host.extent.width, host.extent.height))
-}
-
-fn acquire_host_image(proxy: &mut Proxy, semaphore: vk::Semaphore) -> Result<u32, vk::Result> {
+fn acquire_host_image(window_chain: &mut Option<HostChain>, proxy: &Proxy, semaphore: vk::Semaphore) -> Result<u32, vk::Result> {
     for _ in 0..2 {
-        if host_chain_is_stale(proxy) {
-            build_host_chain(proxy)?;
+        let window_size = window::surface().map(|surface| surface.size());
+        if window_chain.as_ref().is_none_or(|host| {
+            host.needs_rebuild
+                || host.window_size != window_size
+                || host.config != proxy.config
+                || !Arc::ptr_eq(&host.context, &proxy.context)
+        }) {
+            build_host_chain(window_chain, proxy, window_size)?;
         }
-        let host = proxy.host.as_ref().ok_or(vk::Result::ERROR_OUT_OF_DATE_KHR)?;
+        let host = window_chain.as_mut().ok_or(vk::Result::ERROR_OUT_OF_DATE_KHR)?;
         match unsafe { proxy.context.swapchain_fn.acquire_next_image(host.swapchain, u64::MAX, semaphore, vk::Fence::null()) } {
             Ok((index, suboptimal)) => {
-                proxy.host_needs_rebuild |= suboptimal;
+                host.owner = proxy.handle;
+                host.needs_rebuild |= suboptimal;
                 return Ok(index);
             }
-            Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => proxy.host_needs_rebuild = true,
+            Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => host.needs_rebuild = true,
             Err(error) => return Err(error),
         }
     }
@@ -463,7 +551,8 @@ fn present_one(proxy: &mut Proxy, queue: vk::Queue, index: usize, waits: &[vk::S
         let i = &proxy.images[index];
         (i.image, i.host_acquired, i.copied, i.in_flight, i.commands)
     };
-    let host_index = match acquire_host_image(proxy, host_acquired) {
+    let mut window_chain = WINDOW_CHAIN.lock().unwrap_or_else(|e| e.into_inner());
+    let host_index = match acquire_host_image(&mut window_chain, proxy, host_acquired) {
         Ok(i) => i,
         Err(error) => {
             log!("present: could not acquire a window image: {error:?}");
@@ -476,13 +565,10 @@ fn present_one(proxy: &mut Proxy, queue: vk::Queue, index: usize, waits: &[vk::S
             return vk::Result::SUCCESS;
         }
     };
-    let (host_swapchain, host_image, host_extent) = {
-        let host = proxy.host.as_ref().expect("acquire_host_image built the host swapchain");
-        (host.swapchain, host.images[host_index as usize], host.extent)
-    };
-    let format = proxy.format;
-    let overlay = stage_input_bar(&context, &mut proxy.images[index], host_extent.width, format);
-    if let Err(error) = record_copy(&context, commands, image, proxy.extent, host_image, host_extent, overlay) {
+    let host = window_chain.as_mut().expect("acquire_host_image built the host swapchain");
+    let host_image = host.images[host_index as usize];
+    let overlay = stage_input_bar(&context, &mut proxy.images[index], host.extent.width, proxy.config.format);
+    if let Err(error) = record_copy(&context, commands, image, proxy.extent, host_image, host.extent, overlay) {
         return error;
     }
     let mut wait_semaphores = waits.to_vec();
@@ -502,12 +588,12 @@ fn present_one(proxy: &mut Proxy, queue: vk::Queue, index: usize, waits: &[vk::S
             return error;
         }
     }
-    let swapchains = [host_swapchain];
+    let swapchains = [host.swapchain];
     let indices = [host_index];
     let present = vk::PresentInfoKHR::default().wait_semaphores(&signals).swapchains(&swapchains).image_indices(&indices);
     match unsafe { context.swapchain_fn.queue_present(queue, &present) } {
-        Ok(suboptimal) => proxy.host_needs_rebuild |= suboptimal,
-        Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => proxy.host_needs_rebuild = true,
+        Ok(suboptimal) => host.needs_rebuild |= suboptimal,
+        Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => host.needs_rebuild = true,
         Err(error) => return error,
     }
     vk::Result::SUCCESS
@@ -541,4 +627,63 @@ pub unsafe extern "system" fn queue_present(queue: vk::Queue, info: *const vk::P
         log!("present: frame {count} ({overall:?})");
     }
     overall
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::{CStr, c_char};
+
+    unsafe extern "system" fn memory_properties(_: vk::PhysicalDevice, out: *mut vk::PhysicalDeviceMemoryProperties) {
+        unsafe { *out = vk::PhysicalDeviceMemoryProperties::default() };
+    }
+
+    unsafe extern "system" fn device_wait_idle(_: vk::Device) -> vk::Result {
+        vk::Result::SUCCESS
+    }
+
+    unsafe extern "system" fn destroy_device(_: vk::Device, _: *const vk::AllocationCallbacks) {}
+
+    unsafe extern "system" fn device_proc(_: vk::Device, name: *const c_char) -> vk::PFN_vkVoidFunction {
+        let address = match unsafe { CStr::from_ptr(name) }.to_bytes() {
+            b"vkDeviceWaitIdle" => device_wait_idle as *const (),
+            b"vkDestroyDevice" => destroy_device as *const (),
+            _ => return None,
+        };
+        Some(unsafe { std::mem::transmute::<*const (), unsafe extern "system" fn()>(address) })
+    }
+
+    unsafe extern "system" fn instance_proc(_: vk::Instance, name: *const c_char) -> vk::PFN_vkVoidFunction {
+        let address = match unsafe { CStr::from_ptr(name) }.to_bytes() {
+            b"vkGetDeviceProcAddr" => device_proc as *const (),
+            b"vkGetPhysicalDeviceMemoryProperties" => memory_properties as *const (),
+            _ => return None,
+        };
+        Some(unsafe { std::mem::transmute::<*const (), unsafe extern "system" fn()>(address) })
+    }
+
+    #[test]
+    fn reused_device_handle_does_not_inherit_old_queues() {
+        let device = vk::Device::from_raw(1);
+        let first_instance = vk::Instance::from_raw(2);
+        let second_instance = vk::Instance::from_raw(3);
+        let physical = vk::PhysicalDevice::from_raw(4);
+        let old_queue = vk::Queue::from_raw(5);
+
+        register_device(instance_proc, first_instance, physical, device);
+        let old = device_context(device).unwrap();
+        remember_queue(device, 7, old_queue);
+        assert_eq!(device_instance(device), Some(first_instance));
+        assert_eq!(queue_family(&old, old_queue), 7);
+
+        assert!(unsafe { destroy_registered_device(device, std::ptr::null()) });
+        assert!(device_context(device).is_none());
+        register_device(instance_proc, second_instance, physical, device);
+        let current = device_context(device).unwrap();
+        assert_eq!(device_instance(device), Some(second_instance));
+        assert!(!Arc::ptr_eq(&old, &current));
+        assert_eq!(*current.last_queue.lock().unwrap(), vk::Queue::null());
+        assert!(current.queue_families.lock().unwrap().is_empty());
+        assert!(unsafe { destroy_registered_device(device, std::ptr::null()) });
+    }
 }

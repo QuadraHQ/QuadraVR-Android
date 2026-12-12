@@ -31,7 +31,19 @@ fn host() -> Option<&'static Host> {
     .as_ref()
 }
 
-static LAST_INSTANCE: Mutex<vk::Instance> = Mutex::new(vk::Instance::null());
+static INSTANCES: Mutex<Vec<vk::Instance>> = Mutex::new(Vec::new());
+
+fn latest_instance() -> vk::Instance {
+    INSTANCES.lock().unwrap_or_else(|e| e.into_inner()).last().copied().unwrap_or_default()
+}
+
+fn release_instance(instances: &mut Vec<vk::Instance>, instance: vk::Instance) -> bool {
+    if instances.first() == Some(&instance) {
+        return false;
+    }
+    instances.retain(|&live| live != instance);
+    true
+}
 
 unsafe fn host_function<T>(instance: vk::Instance, name: &CStr) -> Option<T> {
     let function = unsafe { (host()?.get_instance_proc_addr)(instance, name.as_ptr()) }?;
@@ -63,7 +75,7 @@ unsafe fn host_instance_extensions() -> Vec<vk::ExtensionProperties> {
 }
 
 unsafe fn host_device_extensions(physical: vk::PhysicalDevice) -> Vec<vk::ExtensionProperties> {
-    let instance = *LAST_INSTANCE.lock().unwrap_or_else(|e| e.into_inner());
+    let instance = latest_instance();
     let Some(enumerate) = (unsafe { host_function::<vk::PFN_vkEnumerateDeviceExtensionProperties>(instance, c"vkEnumerateDeviceExtensionProperties") }) else {
         return Vec::new();
     };
@@ -143,11 +155,25 @@ unsafe extern "system" fn create_instance(info: *const vk::InstanceCreateInfo, a
     log!("vulkan: creating an instance with {}", names.iter().map(|n| n.to_string_lossy()).collect::<Vec<_>>().join(" "));
     let result = unsafe { create(&info, allocator, out) };
     if result == vk::Result::SUCCESS {
-        *LAST_INSTANCE.lock().unwrap_or_else(|e| e.into_inner()) = unsafe { *out };
+        INSTANCES.lock().unwrap_or_else(|e| e.into_inner()).push(unsafe { *out });
     } else {
         log!("vulkan: vkCreateInstance failed with {result:?}");
     }
     result
+}
+
+unsafe extern "system" fn destroy_instance(instance: vk::Instance, allocator: *const vk::AllocationCallbacks) {
+    if instance == vk::Instance::null() {
+        return;
+    }
+    let should_destroy = release_instance(&mut INSTANCES.lock().unwrap_or_else(|e| e.into_inner()), instance);
+    if !should_destroy {
+        log!("vulkan: retaining the first instance {instance:?}");
+        return;
+    }
+    if let Some(destroy) = unsafe { host_function::<vk::PFN_vkDestroyInstance>(instance, c"vkDestroyInstance") } {
+        unsafe { destroy(instance, allocator) };
+    }
 }
 
 unsafe extern "system" fn create_device(
@@ -156,7 +182,7 @@ unsafe extern "system" fn create_device(
     allocator: *const vk::AllocationCallbacks,
     out: *mut vk::Device,
 ) -> vk::Result {
-    let instance = *LAST_INSTANCE.lock().unwrap_or_else(|e| e.into_inner());
+    let instance = latest_instance();
     let Some(create) = (unsafe { host_function::<vk::PFN_vkCreateDevice>(instance, c"vkCreateDevice") }) else {
         return vk::Result::ERROR_INITIALIZATION_FAILED;
     };
@@ -177,6 +203,28 @@ unsafe extern "system" fn create_device(
         names.iter().map(|n| n.to_string_lossy()).collect::<Vec<_>>().join(" ")
     );
     result
+}
+
+unsafe extern "system" fn destroy_device(device: vk::Device, allocator: *const vk::AllocationCallbacks) {
+    if device == vk::Device::null() || unsafe { super::present::destroy_registered_device(device, allocator) } {
+        return;
+    }
+    let Some(host) = host() else { return };
+    let address = unsafe { libc::dlsym(host.library as *mut c_void, c"vkDestroyDevice".as_ptr()) };
+    if !address.is_null() {
+        let destroy: vk::PFN_vkDestroyDevice = unsafe { std::mem::transmute(address) };
+        unsafe { destroy(device, allocator) };
+    }
+}
+
+unsafe extern "system" fn destroy_surface(instance: vk::Instance, surface: vk::SurfaceKHR, allocator: *const vk::AllocationCallbacks) {
+    if surface == vk::SurfaceKHR::null() {
+        return;
+    }
+    super::present::retire_surface(instance, surface);
+    if let Some(destroy) = unsafe { host_function::<vk::PFN_vkDestroySurfaceKHR>(instance, c"vkDestroySurfaceKHR") } {
+        unsafe { destroy(instance, surface, allocator) };
+    }
 }
 
 unsafe extern "system" fn create_android_surface(
@@ -233,7 +281,7 @@ unsafe extern "system" fn get_surface_capabilities(
     surface: vk::SurfaceKHR,
     out: *mut vk::SurfaceCapabilitiesKHR,
 ) -> vk::Result {
-    let instance = *LAST_INSTANCE.lock().unwrap_or_else(|e| e.into_inner());
+    let instance = latest_instance();
     let Some(query) = (unsafe { host_function::<vk::PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR>(instance, c"vkGetPhysicalDeviceSurfaceCapabilitiesKHR") }) else {
         return vk::Result::ERROR_INITIALIZATION_FAILED;
     };
@@ -249,7 +297,7 @@ unsafe extern "system" fn get_surface_capabilities2(
     info: *const vk::PhysicalDeviceSurfaceInfo2KHR<'_>,
     out: *mut vk::SurfaceCapabilities2KHR<'_>,
 ) -> vk::Result {
-    let instance = *LAST_INSTANCE.lock().unwrap_or_else(|e| e.into_inner());
+    let instance = latest_instance();
     let Some(query) = (unsafe { host_function::<vk::PFN_vkGetPhysicalDeviceSurfaceCapabilities2KHR>(instance, c"vkGetPhysicalDeviceSurfaceCapabilities2KHR") }) else {
         return vk::Result::ERROR_EXTENSION_NOT_PRESENT;
     };
@@ -261,21 +309,21 @@ unsafe extern "system" fn get_surface_capabilities2(
 }
 
 unsafe extern "system" fn get_device_queue(device: vk::Device, family: u32, index: u32, out: *mut vk::Queue) {
-    let instance = *LAST_INSTANCE.lock().unwrap_or_else(|e| e.into_inner());
+    let instance = super::present::device_instance(device).unwrap_or_else(latest_instance);
     let Some(get) = (unsafe { host_function::<vk::PFN_vkGetDeviceQueue>(instance, c"vkGetDeviceQueue") }) else { return };
     unsafe { get(device, family, index, out) };
     super::present::remember_queue(device, family, unsafe { *out });
 }
 
 unsafe extern "system" fn get_device_queue2(device: vk::Device, info: *const vk::DeviceQueueInfo2<'_>, out: *mut vk::Queue) {
-    let instance = *LAST_INSTANCE.lock().unwrap_or_else(|e| e.into_inner());
+    let instance = super::present::device_instance(device).unwrap_or_else(latest_instance);
     let Some(get) = (unsafe { host_function::<vk::PFN_vkGetDeviceQueue2>(instance, c"vkGetDeviceQueue2") }) else { return };
     unsafe { get(device, info, out) };
     super::present::remember_queue(device, unsafe { (*info).queue_family_index }, unsafe { *out });
 }
 
 unsafe extern "system" fn get_device_proc_addr(device: vk::Device, name: *const c_char) -> vk::PFN_vkVoidFunction {
-    let instance = *LAST_INSTANCE.lock().unwrap_or_else(|e| e.into_inner());
+    let instance = super::present::device_instance(device).unwrap_or_else(latest_instance);
     let host_lookup = unsafe { host_function::<vk::PFN_vkGetDeviceProcAddr>(instance, c"vkGetDeviceProcAddr") }?;
     let found = unsafe { host_lookup(device, name) }?;
     wrap_device_function(name, found)
@@ -284,6 +332,7 @@ unsafe extern "system" fn get_device_proc_addr(device: vk::Device, name: *const 
 fn device_override(name: &CStr) -> Option<usize> {
     use super::present;
     Some(match name.to_bytes() {
+        b"vkDestroyDevice" => destroy_device as *const () as usize,
         b"vkCreateSwapchainKHR" => present::create_swapchain as *const () as usize,
         b"vkDestroySwapchainKHR" => present::destroy_swapchain as *const () as usize,
         b"vkGetSwapchainImagesKHR" => present::get_swapchain_images as *const () as usize,
@@ -311,8 +360,10 @@ fn override_for(name: &CStr) -> Option<usize> {
         b"vkGetDeviceProcAddr" => get_device_proc_addr as *const () as usize,
         b"vkEnumerateInstanceExtensionProperties" => enumerate_instance_extension_properties as *const () as usize,
         b"vkCreateInstance" => create_instance as *const () as usize,
+        b"vkDestroyInstance" => destroy_instance as *const () as usize,
         b"vkCreateDevice" => create_device as *const () as usize,
         b"vkCreateAndroidSurfaceKHR" => create_android_surface as *const () as usize,
+        b"vkDestroySurfaceKHR" => destroy_surface as *const () as usize,
         b"vkGetPhysicalDeviceSurfaceCapabilitiesKHR" => get_surface_capabilities as *const () as usize,
         b"vkGetPhysicalDeviceSurfaceCapabilities2KHR" => get_surface_capabilities2 as *const () as usize,
         _ => return None,
@@ -335,9 +386,39 @@ pub fn lookup(name: &str) -> Option<usize> {
         return Some(address);
     }
     let address = unsafe { libc::dlsym(host()?.library as *mut c_void, name.as_ptr()) } as usize;
-    (address != 0).then_some(address)
+    (address != 0).then(|| device_override(&name).unwrap_or(address))
 }
 
 pub fn available() -> bool {
     host().is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ash::vk::Handle;
+
+    #[test]
+    fn first_instance_survives_repeated_destruction_requests() {
+        let first = vk::Instance::from_raw(1);
+        let second = vk::Instance::from_raw(2);
+        let third = vk::Instance::from_raw(3);
+        let mut instances = vec![first, second, third];
+
+        assert!(!release_instance(&mut instances, first));
+        assert!(release_instance(&mut instances, third));
+        assert_eq!(instances.last(), Some(&second));
+        assert!(release_instance(&mut instances, second));
+        assert!(!release_instance(&mut instances, first));
+        assert_eq!(instances, [first]);
+    }
+
+    #[test]
+    fn destroy_instance_is_wrapped_by_both_vulkan_lookups() {
+        let wrapper = destroy_instance as *const () as usize;
+        assert_eq!(lookup("vkDestroyInstance"), Some(wrapper));
+        let instance = vk::Instance::from_raw(1);
+        let proc = unsafe { get_instance_proc_addr(instance, c"vkDestroyInstance".as_ptr()) };
+        assert_eq!(proc.map(|function| function as usize), Some(wrapper));
+    }
 }

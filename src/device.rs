@@ -33,7 +33,7 @@ fn payload_version(library: &Path) -> Option<String> {
     json.get("version_name")?.as_str().map(str::to_string)
 }
 
-fn data_dir() -> PathBuf {
+pub fn data_dir() -> PathBuf {
     let data = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"));

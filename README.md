@@ -1,11 +1,47 @@
 # quadrahq-vr
 
-Quadra's own Android runtime, written in Rust, for playing Roblox's x86_64
-Android client in VR on Linux through OpenXR (WiVRn, SteamVR, ALVR). Quadra's
-launcher starts it when VR is on; desktop play stays on the macOS client.
+Quadra's Android runtime runs Roblox's x86_64 Android client in a Linux
+window. The goal is to use it for Quadra's VR mode through OpenXR with
+WiVRn, SteamVR, or ALVR. Headset output is still in development.
 
 It is written from scratch. Other Android-on-Linux projects are used only as
 black boxes to compare behaviour against, never as source.
+
+## Quick start
+
+Use x86_64 Linux with Vulkan drivers and a Wayland or X11 session. To build
+from this checkout, install Rust nightly, a C compiler, CMake, and pkg-config.
+
+```sh
+cargo +nightly install --locked --path .
+quadrahq-vr
+```
+
+You can also run directly from the checkout with `cargo +nightly run --locked`.
+A launcher that ships the built binary can invoke `quadrahq-vr run`.
+
+The first launch downloads about 153 MiB of APKs for Roblox Android 2.748.1527,
+checks their SHA-256 hashes, and installs the x86_64 libraries and assets.
+Later launches reuse the installation under `$XDG_DATA_HOME/quadrahq-vr/payloads`,
+or `~/.local/share/quadrahq-vr/payloads` when `XDG_DATA_HOME` is unset.
+
+Quadra reuses an existing Quadra sign-in when available. Open an experience
+and click **Play**. To switch experiences, use Roblox's **Leave** option to
+return to the app. Game audio is still in development.
+
+## Troubleshooting
+
+- If the first download fails, check the connection and launch again. An
+  incomplete download is discarded. If the installed payload is incomplete,
+  the next launch replaces it after verifying a fresh download.
+- Runtime logs are in `$XDG_STATE_HOME/quadrahq-vr/logs/latest.log`, or
+  `~/.local/state/quadrahq-vr/logs/latest.log`. Set
+  `QUADRAHQ_VR_ROBLOX_LOGS=1` to enable Roblox's engine log channels. Those logs
+  are under `$XDG_DATA_HOME/quadrahq-vr/files/appData/logs/`, or under
+  `~/.local/share/quadrahq-vr/files/appData/logs/`.
+- When testing a join, look for `submitted the game launch` and check that
+  the experience renders and responds to input. Run
+  `cargo +nightly test --locked` to check the runtime from the checkout.
 
 ## Stages
 
@@ -24,22 +60,26 @@ black boxes to compare behaviour against, never as source.
 - Stage 0: done.
 - Stage 1: done. `JNI_OnLoad` returns JNI 1.6.
 - Stage 2: done. Client settings apply, the task scheduler and engine start, and the data model is created.
-- Stage 3: the Roblox app renders in a window on Wayland and X11 through Vulkan. Mouse and keyboard events are forwarded; text entry is not wired yet.
+- Stage 3: the Roblox app renders in a window on Wayland and X11 through Vulkan. Mouse, keyboard, and text input are forwarded.
+- Stage 4: saved sign-in and the JNI game handoff are implemented. Audio support is still in development.
 
 ## Tools
 
 ```sh
-cargo run -- run path/to/libroblox.so
-cargo run -- inspect path/to/libroblox.so
-cargo run -- splash
+quadrahq-vr --help
+quadrahq-vr --version
+quadrahq-vr run /path/to/libroblox.so
+quadrahq-vr inspect /path/to/libroblox.so
+quadrahq-vr splash
 ```
 
-The window opens on Wayland when `WAYLAND_DISPLAY` is set and on X11 otherwise; Roblox's Android Vulkan surface is mapped onto whichever one is in use.
+The explicit library path uses an existing payload with an `assets/`
+directory beside `libroblox.so`. The window uses Wayland when
+`WAYLAND_DISPLAY` is set and X11 otherwise.
 
-`QUADRAHQ_VR_NO_SPLASH=1` prints plain status lines, `QUADRAHQ_VR_ROBLOX_LOGS=1` turns on Roblox's SingleSurfaceApp, AppBridge, SurfaceController and Graphics log channels (written to `~/.local/share/quadrahq-vr/appData/logs/`), `QUADRAHQ_VR_TRACE_JNI=1` logs every Java call Roblox makes, and `QUADRAHQ_VR_GDB=1` stops with `SIGTRAP` right after `libroblox.so` is mapped so breakpoints can be placed in it.
-
-lists every symbol the library imports, grouped by bionic symbol version, and
-its JNI entry points.
+`QUADRAHQ_VR_NO_SPLASH=1` prints plain status lines.
+`QUADRAHQ_VR_TRACE_JNI=1` traces Java calls, and `QUADRAHQ_VR_GDB=1` stops
+with `SIGTRAP` immediately after mapping `libroblox.so`.
 
 ## License
 

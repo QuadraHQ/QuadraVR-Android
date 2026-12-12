@@ -1,3 +1,4 @@
+pub mod experience;
 mod java_lang;
 mod java_util;
 pub mod roblox;
@@ -35,6 +36,7 @@ fn registry() -> &'static Registry {
         java_lang::register(&mut registry);
         java_util::register(&mut registry);
         roblox::register(&mut registry);
+        experience::register(&mut registry);
         registry
     })
 }

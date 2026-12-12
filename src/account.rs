@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
@@ -19,6 +19,49 @@ pub struct Account {
 }
 
 static ACCOUNT: OnceLock<Option<Account>> = OnceLock::new();
+
+#[derive(Clone, Default)]
+pub struct SessionUser {
+    pub user_id: i64,
+    pub username: String,
+    pub display_name: String,
+    pub is_under_13: bool,
+    pub membership_type: i32,
+}
+
+static SESSION_USER: Mutex<Option<SessionUser>> = Mutex::new(None);
+
+pub fn session_user() -> SessionUser {
+    if let Some(user) = SESSION_USER.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        return user;
+    }
+    get().map_or_else(SessionUser::default, |account| SessionUser {
+        user_id: account.user_id,
+        username: account.username.clone(),
+        display_name: account.display_name.clone(),
+        ..SessionUser::default()
+    })
+}
+
+pub fn observe_session_notification(name: &str, payload: &str) {
+    let user = match name {
+        "DID_LOG_OUT" => SessionUser::default(),
+        "DID_LOG_IN" | "DID_SWITCH_ACCOUNT" => {
+            let Ok(profile) = serde_json::from_str::<serde_json::Value>(payload) else { return };
+            let Some(user_id) = profile["userId"].as_i64() else { return };
+            let text = |key: &str| profile[key].as_str().unwrap_or_default().to_owned();
+            SessionUser {
+                user_id,
+                username: text("username"),
+                display_name: text("displayName"),
+                is_under_13: profile["isUnder13"].as_bool().unwrap_or_default(),
+                membership_type: profile["membershipType"].as_i64().and_then(|value| value.try_into().ok()).unwrap_or_default(),
+            }
+        }
+        _ => return,
+    };
+    *SESSION_USER.lock().unwrap_or_else(|e| e.into_inner()) = Some(user);
+}
 
 fn quadra_prefix_users() -> PathBuf {
     let data = std::env::var_os("XDG_DATA_HOME")
@@ -91,4 +134,27 @@ fn load() -> Option<Account> {
 
 pub fn get() -> Option<&'static Account> {
     ACCOUNT.get_or_init(load).as_ref()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn session_notifications_preserve_account_flags_and_clear_them_on_logout() {
+        observe_session_notification(
+            "DID_LOG_IN",
+            r#"{"userId":42,"username":"player","isUnder13":true,"membershipType":1}"#,
+        );
+        let user = session_user();
+        assert_eq!(user.user_id, 42);
+        assert_eq!(user.username, "player");
+        assert!(user.is_under_13);
+        assert_eq!(user.membership_type, 1);
+
+        observe_session_notification("DID_LOG_OUT", "");
+        assert_eq!(session_user().user_id, 0);
+        assert!(!session_user().is_under_13);
+        *SESSION_USER.lock().unwrap() = None;
+    }
 }

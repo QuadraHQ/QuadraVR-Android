@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
@@ -56,6 +56,8 @@ pub enum InputEvent {
     MouseWheel { x: f32, y: f32, delta: f32 },
     Key { pressed: bool, scancode: i32, keycode: i32, repeat: bool },
     Text(String),
+    LaunchGame(String),
+    ExperienceEnded(Option<i32>),
     Task(fn() -> anyhow::Result<()>),
     Closed,
 }
@@ -82,6 +84,14 @@ fn push(event: InputEvent) {
 
 pub fn run_on_ui_thread(task: fn() -> anyhow::Result<()>) {
     push(InputEvent::Task(task));
+}
+
+pub fn launch_game(payload: String) {
+    push(InputEvent::LaunchGame(payload));
+}
+
+pub fn experience_ended(error: Option<i32>) {
+    push(InputEvent::ExperienceEnded(error));
 }
 
 pub fn drain() -> Vec<InputEvent> {
@@ -111,6 +121,7 @@ struct App {
     library: PathBuf,
     window: Option<Window>,
     cursor: PhysicalPosition<f64>,
+    startup_error: Option<anyhow::Error>,
 }
 
 impl App {
@@ -128,7 +139,7 @@ impl ApplicationHandler for App {
         let window = match event_loop.create_window(attributes) {
             Ok(window) => window,
             Err(error) => {
-                log!("window: could not open a window: {error}");
+                self.startup_error = Some(anyhow::Error::new(error).context("could not open the Roblox window"));
                 event_loop.exit();
                 return;
             }
@@ -136,7 +147,7 @@ impl ApplicationHandler for App {
         let kind = match surface_kind(&window) {
             Ok(kind) => kind,
             Err(error) => {
-                log!("window: {error}");
+                self.startup_error = Some(error);
                 event_loop.exit();
                 return;
             }
@@ -153,15 +164,19 @@ impl ApplicationHandler for App {
             ),
         }));
         let library = self.library.clone();
-        std::thread::Builder::new()
+        let started = std::thread::Builder::new()
             .name("AndroidUI".into())
             .spawn(move || {
                 if let Err(error) = crate::runtime::run(&library) {
                     log!("runtime: {error:#}");
                     std::process::exit(1);
                 }
-            })
-            .expect("starting the Android UI thread");
+            });
+        if let Err(error) = started {
+            self.startup_error = Some(anyhow::Error::new(error).context("could not start the Roblox runtime thread"));
+            event_loop.exit();
+            return;
+        }
         self.window = Some(window);
     }
 
@@ -221,8 +236,8 @@ impl ApplicationHandler for App {
 }
 
 pub fn run(library: PathBuf) -> Result<()> {
-    let event_loop = EventLoop::new()?;
-    let mut app = App { library, window: None, cursor: PhysicalPosition::new(0.0, 0.0) };
+    let event_loop = EventLoop::new().context("could not connect to Wayland or X11")?;
+    let mut app = App { library, window: None, cursor: PhysicalPosition::new(0.0, 0.0), startup_error: None };
     event_loop.run_app(&mut app)?;
-    Ok(())
+    app.startup_error.map_or(Ok(()), Err)
 }
