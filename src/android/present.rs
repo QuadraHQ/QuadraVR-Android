@@ -123,12 +123,25 @@ struct Proxy {
     command_pool: vk::CommandPool,
     host: Option<HostChain>,
     host_needs_rebuild: bool,
+    retired: bool,
 }
 
 static PROXIES: Mutex<Vec<(u64, Arc<Mutex<Proxy>>)>> = Mutex::new(Vec::new());
 
 fn proxy(handle: vk::SwapchainKHR) -> Option<Arc<Mutex<Proxy>>> {
     PROXIES.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(h, _)| *h == handle.as_raw()).map(|(_, p)| p.clone())
+}
+
+fn take_host_chain(surface: vk::SurfaceKHR) -> Option<HostChain> {
+    let proxies = PROXIES.lock().unwrap_or_else(|e| e.into_inner());
+    proxies.iter().find_map(|(_, proxy)| {
+        let mut proxy = proxy.lock().unwrap_or_else(|e| e.into_inner());
+        if proxy.surface != surface || proxy.host.is_none() {
+            return None;
+        }
+        proxy.retired = true;
+        proxy.host.take()
+    })
 }
 
 fn next_proxy_handle() -> u64 {
@@ -270,8 +283,9 @@ pub unsafe extern "system" fn create_swapchain(
         images,
         next_image: 0,
         command_pool,
-        host: None,
+        host: take_host_chain(info.surface),
         host_needs_rebuild: true,
+        retired: false,
     };
     if let Err(error) = build_host_chain(&mut proxy) {
         log!("present: building the window swapchain failed: {error:?}");
@@ -439,6 +453,9 @@ fn host_chain_is_stale(proxy: &Proxy) -> bool {
 }
 
 fn acquire_host_image(proxy: &mut Proxy, semaphore: vk::Semaphore) -> Result<u32, vk::Result> {
+    if proxy.retired {
+        return Err(vk::Result::ERROR_OUT_OF_DATE_KHR);
+    }
     for _ in 0..2 {
         if host_chain_is_stale(proxy) {
             build_host_chain(proxy)?;
