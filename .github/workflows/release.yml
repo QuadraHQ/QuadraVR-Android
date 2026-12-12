@@ -1,0 +1,22 @@
+name: Release build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: debian:testing
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends build-essential ca-certificates cmake curl git libsdl3-dev pkg-config
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quadrahq-vr-x86_64-linux
+          path: target/release/quadrahq-vr
