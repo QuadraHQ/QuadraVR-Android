@@ -3,18 +3,25 @@
 mod account;
 mod android;
 mod bionic;
+mod checks;
+mod cookie_store;
 mod crash;
 mod device;
 mod inspect;
 mod jni;
+mod loading_screen;
 mod loader;
 mod log;
+mod options;
 mod payload;
 mod runtime;
 mod settings;
 mod splash;
 mod stubs;
+mod vr_device;
 mod window;
+mod xr;
+mod xr_controls;
 
 use std::path::Path;
 use std::time::Duration;
@@ -26,29 +33,49 @@ use crate::splash::Splash;
 const USAGE: &str = "Usage:
   quadrahq-vr                     install the Android payload if needed and start Roblox
   quadrahq-vr run [libroblox.so]   start Roblox with the managed payload or a supplied library
+      --fps <n|display|unlimited>  frame rate limit (default: the display's refresh rate)
+      --flat                       start without a VR headset
+      --place <id>                 join this place once Roblox is ready
   quadrahq-vr inspect <lib.so>      list a library's imports and JNI entry points
   quadrahq-vr splash [seconds]      show the loading screen (default 10 s)
   quadrahq-vr splash --frames <n>   print n still frames of one turn, no color
   quadrahq-vr --help               show this help
   quadrahq-vr --version            show the runtime version";
 
-fn launch(library: Option<&Path>) -> Result<()> {
-    let library = if let Some(path) = library {
-        path.to_path_buf()
-    } else {
-        let splash = Splash::start("checking the Roblox Android installation");
-        payload::prepare(|status| splash.set_status(status)).context("could not prepare Roblox Android")?
+fn launch(library: Option<&Path>, check_headset: bool) -> Result<()> {
+    let splash = Splash::start("checking the Roblox Android installation");
+    let library = match library {
+        Some(path) => path.to_path_buf(),
+        None => payload::prepare(|status| splash.set_status(status)).context("could not prepare Roblox Android")?,
     };
     let library = library.canonicalize().with_context(|| format!("could not open {}", library.display()))?;
-    window::run(library)
+    checks::run(&splash, check_headset)?;
+    window::run(library, splash)
 }
 
 fn main() -> Result<()> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(at) = args.iter().position(|a| a == "--fps" || a.starts_with("--fps=")) {
+        let value = match args[at].strip_prefix("--fps=") {
+            Some(value) => value.to_string(),
+            None if at + 1 < args.len() => args.remove(at + 1),
+            None => bail!("--fps needs a value\n{USAGE}"),
+        };
+        args.remove(at);
+        options::set_fps_limit(options::FpsLimit::parse(&value)?);
+    }
+    let flat = args.iter().position(|a| a == "--flat").map(|at| args.remove(at)).is_some();
+    options::set_vr(!flat);
+    if let Some(at) = args.iter().position(|a| a == "--place") {
+        let Some(value) = args.get(at + 1).cloned() else { bail!("--place needs a place id\n{USAGE}") };
+        let place: i64 = value.parse().ok().filter(|id| *id > 0).with_context(|| format!("{value} is not a place id"))?;
+        args.drain(at..at + 2);
+        options::set_place(place);
+    }
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
-        [] | ["run"] => launch(None),
-        ["run", path] => launch(Some(Path::new(path))),
+        [] | ["run"] => launch(None, !flat),
+        ["run", path] => launch(Some(Path::new(path)), !flat),
         ["inspect", path] => inspect::run(Path::new(path)),
         ["-h" | "--help" | "help"] => {
             println!("{USAGE}");

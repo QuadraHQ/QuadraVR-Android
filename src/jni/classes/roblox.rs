@@ -179,6 +179,17 @@ fn get_mobile_advertising_id(_call: &Call) -> Value {
 fn data_model_notification(call: &Call) -> Value {
     let (name, payload) = (call.string_arg(0), call.string_arg(1));
     crate::account::observe_session_notification(&name, &payload);
+    match name.as_str() {
+        "DID_LOG_IN" | "DID_SWITCH_ACCOUNT" => crate::window::run_on_ui_thread(crate::runtime::save_sign_in),
+        "DID_LOG_OUT" => crate::window::run_on_ui_thread(crate::runtime::save_sign_out),
+        _ => {}
+    }
+    if name == "HOME_PAGE_INTERACTIVE"
+        && let Some(place) = crate::options::take_place_to_join()
+    {
+        crate::log!("roblox: joining place {place}");
+        crate::window::launch_game(serde_json::json!({ "placeId": place }).to_string());
+    }
     if name == "LAUNCH_GAME" {
         crate::window::launch_game(payload);
     } else {
@@ -194,6 +205,11 @@ static NOTIFIED: Condvar = Condvar::new();
 fn app_bridge_notification(call: &Call) -> Value {
     let (name, payload) = (call.string_arg(0), call.string_arg(1));
     crate::account::observe_session_notification(&name, &payload);
+    match name.as_str() {
+        "DID_LOG_IN" | "DID_SWITCH_ACCOUNT" => crate::window::run_on_ui_thread(crate::runtime::save_sign_in),
+        "DID_LOG_OUT" => crate::window::run_on_ui_thread(crate::runtime::save_sign_out),
+        _ => {}
+    }
     if name == "LAUNCH_GAME" {
         crate::window::launch_game(payload);
         return Value::Void;
@@ -226,7 +242,48 @@ fn exit_game_with_error(call: &Call) -> Value {
     Value::Void
 }
 
+fn app_version(_call: &Call) -> Value {
+    string(crate::device::get().app_version.clone())
+}
+
+fn files_dir(_call: &Call) -> Value {
+    string(crate::device::get().data_dir.join("files").to_string_lossy().into_owned())
+}
+
+fn last_logged_in_user(_call: &Call) -> Value {
+    string(crate::account::session_user().username)
+}
+
+fn last_logged_in_user_id(_call: &Call) -> Value {
+    let user = crate::account::session_user();
+    string(if user.user_id > 0 { user.user_id.to_string() } else { String::new() })
+}
+
+pub const COOKIE_HANDLER: &str = "org/quadrahq/CookieHandler";
+
+fn engine_set_cookies(call: &Call) -> Value {
+    let headers: Vec<String> = crate::jni::heap::with_heap(|h| match h.get(call.arg(0).as_handle()).map(|o| &o.body) {
+        Some(crate::jni::heap::Body::Array(crate::jni::heap::Array::Object(items))) => items.iter().filter_map(|&s| h.string_text(s)).collect(),
+        _ => Vec::new(),
+    });
+    for header in &headers {
+        crate::cookie_store::observe_set_cookie(header);
+    }
+    Value::Void
+}
+
+fn engine_set_cookie(call: &Call) -> Value {
+    crate::cookie_store::observe_set_cookie(&call.string_arg(1));
+    Value::Void
+}
+
 pub fn register(registry: &mut Registry) {
+    registry.insert("org/quadrahq/CookieHandler.onSetCookie", engine_set_cookies);
+    registry.insert("com/roblox/universalapp/cookie/CookieProtocol.setCookie", engine_set_cookie);
+    registry.insert("com/roblox/engine/jni/reporter/SessionReporterJavaInterface.getAppVersion", app_version);
+    registry.insert("com/roblox/engine/jni/reporter/SessionReporterJavaInterface.getFilesDir", files_dir);
+    registry.insert("com/roblox/engine/jni/reporter/SessionReporterJavaInterface.getLastLoggedInUser", last_logged_in_user);
+    registry.insert("com/roblox/engine/jni/reporter/SessionReporterJavaInterface.getLastLoggedInUserId", last_logged_in_user_id);
     registry.insert("com/roblox/universalapp/logging/LoggingProtocol.getProcessTimestamp", process_timestamp);
     registry.insert("com/roblox/engine/jni/NativeGLJavaInterface.getDeviceStaticParams", get_device_static_params);
     registry.insert("com/roblox/engine/jni/locale/NativeLocaleJavaInterface.getLocale", locale);

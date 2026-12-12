@@ -31,10 +31,25 @@ const RUNTIME_OVERRIDES: &[(&str, &str)] = &[("FFlagDisableAndroidLogInReleaseBu
 const DEBUG_LOG_CHANNELS: &[&str] = &["FLogSingleSurfaceApp", "FLogJNIAppBridge", "FLogSurfaceController", "FLogAndroidGLView", "FLogGraphics", "FLogAppBridge", "FLogLuaApp"];
 const DEBUG_LOG_LEVEL: &str = "7";
 
+fn target_fps_override() -> Option<u32> {
+    match crate::options::fps_limit() {
+        crate::options::FpsLimit::Display => None,
+        limit => Some(limit.target(0.0) as u32),
+    }
+}
+
 pub fn local_overrides() -> String {
     let mut overrides = serde_json::Map::new();
     for (name, value) in RUNTIME_OVERRIDES {
         overrides.insert(name.to_string(), serde_json::Value::String(value.to_string()));
+    }
+    if crate::vr_device::active() {
+        for name in crate::vr_device::SPATIAL_UI_FLAGS {
+            overrides.insert(name.to_string(), serde_json::Value::String("True".to_string()));
+        }
+    }
+    if let Some(target) = target_fps_override() {
+        overrides.insert("DFIntTaskSchedulerTargetFps".to_string(), serde_json::Value::String(target.to_string()));
     }
     if std::env::var_os("QUADRAHQ_VR_ROBLOX_LOGS").is_some() {
         for channel in DEBUG_LOG_CHANNELS {

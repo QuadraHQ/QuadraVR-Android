@@ -68,6 +68,18 @@ struct HostConfig {
     present_mode: vk::PresentModeKHR,
 }
 
+fn window_present_mode(context: &DeviceContext, surface: vk::SurfaceKHR, requested: vk::PresentModeKHR) -> vk::PresentModeKHR {
+    let display = window::surface().map_or(60.0, |s| s.refresh_rate());
+    if !crate::options::fps_limit().exceeds(display) {
+        return requested;
+    }
+    let supported = unsafe { context.surface_fn.get_physical_device_surface_present_modes(context.physical, surface) }.unwrap_or_default();
+    [vk::PresentModeKHR::MAILBOX, vk::PresentModeKHR::IMMEDIATE]
+        .into_iter()
+        .find(|mode| supported.contains(mode))
+        .unwrap_or(requested)
+}
+
 static WINDOW_CHAIN: Mutex<Option<HostChain>> = Mutex::new(None);
 
 pub fn retire_surface(instance: vk::Instance, surface: vk::SurfaceKHR) {
@@ -220,7 +232,7 @@ fn build_host_chain(window_chain: &mut Option<HostChain>, proxy: &Proxy, window_
         .image_sharing_mode(vk::SharingMode::EXCLUSIVE)
         .pre_transform(capabilities.current_transform)
         .composite_alpha(vk::CompositeAlphaFlagsKHR::OPAQUE)
-        .present_mode(proxy.config.present_mode)
+        .present_mode(window_present_mode(context, proxy.config.surface, proxy.config.present_mode))
         .clipped(true)
         .old_swapchain(old.as_ref().map_or(vk::SwapchainKHR::null(), |host| host.swapchain));
     let created = unsafe { context.swapchain_fn.create_swapchain(&info, None) };
@@ -454,11 +466,17 @@ fn barrier(image: vk::Image, from: vk::ImageLayout, to: vk::ImageLayout, src: vk
         .subresource_range(color_range())
 }
 
+fn centred_crop(source: vk::Extent2D, target: vk::Extent2D) -> [vk::Offset3D; 2] {
+    let (sw, sh, tw, th) = (source.width as f32, source.height as f32, target.width.max(1) as f32, target.height.max(1) as f32);
+    let (w, h) = if sw / sh > tw / th { (sh * tw / th, sh) } else { (sw, sw * th / tw) };
+    let (x, y) = ((sw - w) / 2.0, (sh - h) / 2.0);
+    [vk::Offset3D { x: x as i32, y: y as i32, z: 0 }, vk::Offset3D { x: (x + w) as i32, y: (y + h) as i32, z: 1 }]
+}
+
 fn record_copy(
     context: &DeviceContext,
     commands: vk::CommandBuffer,
-    source: vk::Image,
-    source_extent: vk::Extent2D,
+    (source, source_extent, source_layout): (vk::Image, vk::Extent2D, vk::ImageLayout),
     target: vk::Image,
     target_extent: vk::Extent2D,
     overlay: Option<(vk::Buffer, u32)>,
@@ -475,7 +493,7 @@ fn record_copy(
             &[],
             &[],
             &[
-                barrier(source, vk::ImageLayout::PRESENT_SRC_KHR, vk::ImageLayout::TRANSFER_SRC_OPTIMAL, vk::AccessFlags::MEMORY_WRITE, vk::AccessFlags::TRANSFER_READ),
+                barrier(source, source_layout, vk::ImageLayout::TRANSFER_SRC_OPTIMAL, vk::AccessFlags::MEMORY_WRITE, vk::AccessFlags::TRANSFER_READ),
                 barrier(target, vk::ImageLayout::UNDEFINED, vk::ImageLayout::TRANSFER_DST_OPTIMAL, vk::AccessFlags::empty(), vk::AccessFlags::TRANSFER_WRITE),
             ],
         );
@@ -483,7 +501,7 @@ fn record_copy(
         let corner = |e: vk::Extent2D| vk::Offset3D { x: e.width as i32, y: e.height as i32, z: 1 };
         let region = vk::ImageBlit::default()
             .src_subresource(layers)
-            .src_offsets([vk::Offset3D::default(), corner(source_extent)])
+            .src_offsets(if source_layout == vk::ImageLayout::PRESENT_SRC_KHR { [vk::Offset3D::default(), corner(source_extent)] } else { centred_crop(source_extent, target_extent) })
             .dst_subresource(layers)
             .dst_offsets([vk::Offset3D::default(), corner(target_extent)]);
         device.cmd_blit_image(
@@ -510,7 +528,7 @@ fn record_copy(
             &[],
             &[],
             &[
-                barrier(source, vk::ImageLayout::TRANSFER_SRC_OPTIMAL, vk::ImageLayout::PRESENT_SRC_KHR, vk::AccessFlags::TRANSFER_READ, vk::AccessFlags::empty()),
+                barrier(source, vk::ImageLayout::TRANSFER_SRC_OPTIMAL, source_layout, vk::AccessFlags::TRANSFER_READ, vk::AccessFlags::empty()),
                 barrier(target, vk::ImageLayout::TRANSFER_DST_OPTIMAL, vk::ImageLayout::PRESENT_SRC_KHR, vk::AccessFlags::TRANSFER_WRITE, vk::AccessFlags::empty()),
             ],
         );
@@ -568,7 +586,8 @@ fn present_one(proxy: &mut Proxy, queue: vk::Queue, index: usize, waits: &[vk::S
     let host = window_chain.as_mut().expect("acquire_host_image built the host swapchain");
     let host_image = host.images[host_index as usize];
     let overlay = stage_input_bar(&context, &mut proxy.images[index], host.extent.width, proxy.config.format);
-    if let Err(error) = record_copy(&context, commands, image, proxy.extent, host_image, host.extent, overlay) {
+    let source = crate::xr::mirror_source().unwrap_or((image, proxy.extent, vk::ImageLayout::PRESENT_SRC_KHR));
+    if let Err(error) = record_copy(&context, commands, source, host_image, host.extent, overlay) {
         return error;
     }
     let mut wait_semaphores = waits.to_vec();
@@ -602,6 +621,8 @@ fn present_one(proxy: &mut Proxy, queue: vk::Queue, index: usize, waits: &[vk::S
 static PRESENTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 pub unsafe extern "system" fn queue_present(queue: vk::Queue, info: *const vk::PresentInfoKHR<'_>) -> vk::Result {
+    crate::vr_device::note_presenting_thread();
+    crate::xr::on_present(queue);
     let info = unsafe { &*info };
     let waits = if info.p_wait_semaphores.is_null() {
         &[][..]

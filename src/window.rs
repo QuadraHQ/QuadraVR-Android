@@ -8,7 +8,7 @@ use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, Raw
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, EventLoop};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::platform::scancode::PhysicalKeyExtScancode;
 use winit::window::{Window, WindowId};
 
@@ -108,7 +108,7 @@ fn surface_kind(window: &Window) -> Result<SurfaceKind> {
             SurfaceKind::Wayland { display: d.display.as_ptr() as usize, surface: w.surface.as_ptr() as usize }
         }
         (RawDisplayHandle::Xlib(d), RawWindowHandle::Xlib(w)) => {
-            SurfaceKind::Xlib { display: d.display.map_or(0, |p| p.as_ptr() as usize), window: w.window as u64 }
+            SurfaceKind::Xlib { display: d.display.map_or(0, |p| p.as_ptr() as usize), window: w.window }
         }
         (RawDisplayHandle::Xcb(d), RawWindowHandle::Xcb(w)) => {
             SurfaceKind::Xcb { connection: d.connection.map_or(0, |p| p.as_ptr() as usize), window: w.window.get() }
@@ -119,7 +119,9 @@ fn surface_kind(window: &Window) -> Result<SurfaceKind> {
 
 struct App {
     library: PathBuf,
-    window: Option<Window>,
+    splash: Option<crate::splash::Splash>,
+    window: Option<Arc<Window>>,
+    loading_screen: Option<crate::loading_screen::LoadingScreen>,
     cursor: PhysicalPosition<f64>,
     startup_error: Option<anyhow::Error>,
 }
@@ -137,7 +139,7 @@ impl ApplicationHandler for App {
         }
         let attributes = Window::default_attributes().with_title("Quadra VR").with_inner_size(LogicalSize::new(1280.0, 720.0));
         let window = match event_loop.create_window(attributes) {
-            Ok(window) => window,
+            Ok(window) => Arc::new(window),
             Err(error) => {
                 self.startup_error = Some(anyhow::Error::new(error).context("could not open the Roblox window"));
                 event_loop.exit();
@@ -164,10 +166,11 @@ impl ApplicationHandler for App {
             ),
         }));
         let library = self.library.clone();
+        let splash = self.splash.take().unwrap_or_else(|| crate::splash::Splash::start("loading libroblox.so"));
         let started = std::thread::Builder::new()
             .name("AndroidUI".into())
             .spawn(move || {
-                if let Err(error) = crate::runtime::run(&library) {
+                if let Err(error) = crate::runtime::run(&library, splash) {
                     log!("runtime: {error:#}");
                     std::process::exit(1);
                 }
@@ -177,12 +180,41 @@ impl ApplicationHandler for App {
             event_loop.exit();
             return;
         }
+        self.loading_screen = crate::loading_screen::LoadingScreen::new(window.clone());
+        window.request_redraw();
         self.window = Some(window);
+    }
+
+    fn user_event(&mut self, _event_loop: &ActiveEventLoop, _event: ()) {
+        if !crate::loading_screen::showing() && self.loading_screen.take().is_some() {
+            log!("loading screen: handing the window to Roblox");
+        }
+        crate::loading_screen::confirm_released();
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if self.loading_screen.is_some() {
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
+            event_loop.set_control_flow(ControlFlow::WaitUntil(std::time::Instant::now() + crate::loading_screen::FRAME_INTERVAL));
+        } else {
+            event_loop.set_control_flow(ControlFlow::Wait);
+        }
     }
 
     fn window_event(&mut self, _event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
+            WindowEvent::CloseRequested if crate::loading_screen::showing() => {
+                log!("runtime: window closed while loading");
+                unsafe { libc::_exit(0) };
+            }
             WindowEvent::CloseRequested => push(InputEvent::Closed),
+            WindowEvent::RedrawRequested => {
+                if let Some(screen) = self.loading_screen.as_mut() {
+                    screen.draw();
+                }
+            }
             WindowEvent::Resized(size) => {
                 if let Some(surface) = SURFACE.get() {
                     surface.resize(size.width, size.height);
@@ -235,9 +267,10 @@ impl ApplicationHandler for App {
     }
 }
 
-pub fn run(library: PathBuf) -> Result<()> {
+pub fn run(library: PathBuf, splash: crate::splash::Splash) -> Result<()> {
     let event_loop = EventLoop::new().context("could not connect to Wayland or X11")?;
-    let mut app = App { library, window: None, cursor: PhysicalPosition::new(0.0, 0.0), startup_error: None };
+    crate::loading_screen::set_waker(event_loop.create_proxy());
+    let mut app = App { library, splash: Some(splash), window: None, loading_screen: None, cursor: PhysicalPosition::new(0.0, 0.0), startup_error: None };
     event_loop.run_app(&mut app)?;
     app.startup_error.map_or(Ok(()), Err)
 }

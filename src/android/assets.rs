@@ -40,11 +40,13 @@ unsafe extern "C" fn close(asset: *mut AAsset) {
 }
 
 unsafe extern "C" fn get_buffer(asset: *mut AAsset) -> *const c_void {
-    unsafe { (&(*asset).bytes).as_ptr().cast() }
+    let bytes = unsafe { &(*asset).bytes };
+    bytes.as_ptr().cast()
 }
 
 unsafe extern "C" fn get_length(asset: *mut AAsset) -> i64 {
-    unsafe { (&(*asset).bytes).len() as i64 }
+    let bytes = unsafe { &(*asset).bytes };
+    bytes.len() as i64
 }
 
 unsafe extern "C" fn open_file_descriptor(_asset: *mut AAsset, _start: *mut i64, _length: *mut i64) -> c_int {
