@@ -1,0 +1,1194 @@
+# libroblox.so 2.748.1527 (build 00ce2627): 594 imports
+
+## (unversioned): 176
+  func  ALooper_acquire
+  func  ANativeWindow_release
+  func  AConfiguration_getScreenSize
+  func  AAssetManager_fromJava
+  func  AConfiguration_fromAssetManager
+  func  ALooper_prepare
+  func  AAssetManager_open
+  func  AAsset_getBuffer
+  func  ALooper_removeFd
+  func  ANativeWindow_acquire
+  func  ANativeWindow_getHeight
+  func  AConfiguration_getLanguage
+  func  ANativeWindow_fromSurface
+  func  AConfiguration_delete
+  func  ANativeWindow_getWidth
+  func  AConfiguration_getScreenWidthDp
+  func  AHardwareBuffer_release
+  func  AAsset_getLength
+  func  AAsset_close
+  func  ALooper_forThread
+  func  AConfiguration_getScreenHeightDp
+  func  ALooper_release
+  func  AConfiguration_getCountry
+  func  AAsset_openFileDescriptor
+  func  AHardwareBuffer_acquire
+  func  ALooper_addFd
+  func  AConfiguration_getNavHidden
+  func  ALooper_pollOnce
+  func  AConfiguration_new
+  func  __android_log_assert
+  func  __android_log_buf_write
+  func  __android_log_print
+  func  __android_log_write
+  func  AImage_getTimestamp
+  func  AMediaFormat_delete
+  func  AImageReader_newWithUsage
+  func  AMediaFormat_setInt32
+  func  AMediaCodec_createEncoderByType
+  func  AMediaFormat_getBuffer
+  func  AMediaCodec_createCodecByName
+  func  AMediaCodec_getInputBuffer
+  func  AMediaCodec_getOutputFormat
+  data  AMEDIAFORMAT_KEY_I_FRAME_INTERVAL
+  data  AMEDIAFORMAT_KEY_HEIGHT
+  func  AMediaCodec_dequeueOutputBuffer
+  data  AMEDIAFORMAT_KEY_BIT_RATE
+  func  AMediaCodec_configure
+  func  AMediaFormat_setString
+  func  AMediaFormat_getInt32
+  data  AMEDIAFORMAT_KEY_SAMPLE_RATE
+  data  AMEDIAFORMAT_KEY_COLOR_FORMAT
+  data  AMEDIAFORMAT_KEY_STRIDE
+  func  AImage_delete
+  func  AMediaCodec_dequeueInputBuffer
+  data  AMEDIAFORMAT_KEY_CHANNEL_COUNT
+  func  AImage_getHardwareBuffer
+  func  AMediaCodec_start
+  func  AMediaCodec_getOutputBuffer
+  func  AMediaCodec_releaseOutputBuffer
+  func  AMediaFormat_setBuffer
+  func  AMediaFormat_setFloat
+  data  AMEDIAFORMAT_KEY_FRAME_RATE
+  func  AImageReader_acquireNextImage
+  func  AMediaFormat_toString
+  data  AMEDIAFORMAT_KEY_MIME
+  func  AMediaFormat_new
+  func  AMediaCodec_flush
+  func  AImageReader_delete
+  func  AMediaCodec_createDecoderByType
+  func  AMediaCodec_queueInputBuffer
+  func  AImageReader_getWindow
+  func  AMediaCodec_stop
+  func  AMediaCodec_delete
+  data  AMEDIAFORMAT_KEY_WIDTH
+  other ZSTD_trace_compress_end
+  other ZSTD_trace_compress_begin
+  other ZSTD_trace_decompress_begin
+  other ZSTD_trace_decompress_end
+  other getentropy
+  other __gcov_dump
+  other __gcov_flush
+  func  glBindRenderbuffer
+  func  glTexParameteri
+  func  glVertexAttribPointer
+  func  glDrawArrays
+  func  glRenderbufferStorage
+  func  glBindFramebuffer
+  func  glBufferData
+  func  glGetProgramInfoLog
+  func  glLinkProgram
+  func  glBlendFuncSeparate
+  func  glClearDepthf
+  func  glGetActiveUniform
+  func  glGetShaderiv
+  func  glClearStencil
+  func  glFramebufferTexture2D
+  func  glGenFramebuffers
+  func  glGetIntegerv
+  func  glViewport
+  func  glDeleteProgram
+  func  glDisableVertexAttribArray
+  func  glAttachShader
+  func  glEnableVertexAttribArray
+  func  glGetError
+  func  glShaderSource
+  func  glCopyTexSubImage2D
+  func  glBindTexture
+  func  glUniform1i
+  func  glCompressedTexImage2D
+  func  glEnable
+  func  glGetString
+  func  glCreateProgram
+  func  glBindBuffer
+  func  glColorMask
+  func  glGenerateMipmap
+  func  glBufferSubData
+  func  glCompileShader
+  func  glScissor
+  func  glGenRenderbuffers
+  func  glTexImage2D
+  func  glDeleteFramebuffers
+  func  glBindAttribLocation
+  func  glTexParameterfv
+  func  glActiveTexture
+  func  glGenBuffers
+  func  glGetProgramiv
+  func  glGetUniformLocation
+  func  glTexSubImage2D
+  func  glCreateShader
+  func  glDeleteTextures
+  func  glReleaseShaderCompiler
+  func  glGenTextures
+  func  glBlendFunc
+  func  glDepthFunc
+  func  glDrawElements
+  func  glReadPixels
+  func  glDeleteShader
+  func  glCompressedTexSubImage2D
+  func  glDepthMask
+  func  glDeleteBuffers
+  func  glDisable
+  func  glPixelStorei
+  func  glStencilFunc
+  func  glUseProgram
+  func  glDeleteRenderbuffers
+  func  glStencilMask
+  func  glCheckFramebufferStatus
+  func  glPolygonOffset
+  func  glClearColor
+  func  glTexParameterf
+  func  glClear
+  func  glCullFace
+  func  glFramebufferRenderbuffer
+  func  glGetShaderInfoLog
+  func  glStencilOp
+  func  eglCreateContext
+  func  eglDestroyContext
+  func  eglGetProcAddress
+  func  eglCreateWindowSurface
+  func  eglGetConfigAttrib
+  func  eglSwapBuffers
+  func  eglDestroySurface
+  func  eglGetDisplay
+  func  eglGetError
+  func  eglChooseConfig
+  func  eglQuerySurface
+  func  eglGetCurrentContext
+  func  eglCreatePbufferSurface
+  func  eglMakeCurrent
+  func  eglTerminate
+  func  eglInitialize
+  func  eglSwapInterval
+  other __start_ls_rbx_dyninit1
+  other __stop_ls_rbx_dyninit1
+  other __start_ls_rbx_dyninit4
+  other __stop_ls_rbx_dyninit4
+
+## libc.so (LIBC): 412
+  func  __cxa_finalize
+  func  __cxa_atexit
+  func  __register_atfork
+  func  strlen
+  func  memcmp
+  func  __memcpy_chk
+  func  __memset_chk
+  func  fprintf
+  func  memchr
+  data  stderr
+  func  remove
+  func  mkdir
+  func  rename
+  func  __errno
+  func  system
+  func  __strlen_chk
+  func  dladdr
+  func  dlerror
+  func  dlopen
+  func  dlsym
+  func  strcmp
+  func  strncmp
+  func  pthread_self
+  func  strerror
+  func  pthread_key_create
+  func  pthread_setspecific
+  func  abort
+  func  __assert
+  func  strrchr
+  func  vsnprintf
+  func  clock_gettime
+  func  pthread_getspecific
+  func  pthread_create
+  func  pthread_join
+  func  pthread_detach
+  func  nanosleep
+  func  sched_yield
+  func  sysconf
+  func  pthread_cond_broadcast
+  func  pthread_mutex_unlock
+  func  pthread_mutex_destroy
+  func  pthread_cond_destroy
+  func  pthread_cond_wait
+  func  pthread_mutex_lock
+  func  pthread_cond_timedwait
+  func  pthread_mutex_init
+  func  pthread_cond_init
+  func  rand
+  func  __strncpy_chk
+  func  __strncpy_chk2
+  func  strncpy
+  func  feof
+  func  setpriority
+  func  fopen
+  func  fclose
+  func  fseeko
+  func  ftello
+  func  fread
+  func  fwrite
+  func  fflush
+  func  __memmove_chk
+  func  acos
+  func  acosf
+  func  asinf
+  func  __vsprintf_chk
+  func  qsort
+  func  __vsnprintf_chk
+  func  fseek
+  func  tanf
+  func  atan2f
+  func  ftell
+  func  syscall
+  func  pthread_attr_init
+  func  pthread_attr_setdetachstate
+  func  pthread_attr_setstacksize
+  func  pthread_attr_destroy
+  func  pthread_mutexattr_init
+  func  pthread_mutexattr_settype
+  func  pthread_mutexattr_destroy
+  func  pthread_mutex_trylock
+  func  sem_init
+  func  sem_destroy
+  func  sem_wait
+  func  sem_post
+  func  dlclose
+  func  ldexp
+  func  __strcpy_chk
+  func  __strcat_chk
+  func  nextafterf
+  func  atoi
+  func  gmtime
+  func  strftime
+  func  pthread_cond_signal
+  func  wmemchr
+  func  memcpy
+  func  memset
+  func  strcpy
+  func  time
+  func  gethostbyname
+  func  getsockname
+  func  getsockopt
+  func  ioctl
+  func  poll
+  func  setsockopt
+  func  strcat
+  func  freeaddrinfo
+  func  gai_strerror
+  func  getaddrinfo
+  func  getnameinfo
+  func  strchr
+  func  strtoul
+  func  accept
+  func  bind
+  func  close
+  func  connect
+  func  listen
+  func  socket
+  func  read
+  func  write
+  func  getpid
+  func  pthread_equal
+  func  pthread_key_delete
+  func  pthread_once
+  func  pthread_rwlock_destroy
+  func  pthread_rwlock_init
+  func  pthread_rwlock_rdlock
+  func  pthread_rwlock_unlock
+  func  pthread_rwlock_wrlock
+  data  __sF
+  func  vfprintf
+  func  memmove
+  func  isspace
+  func  madvise
+  func  mlock
+  func  mmap
+  func  mprotect
+  func  munmap
+  func  getenv
+  func  strtol
+  func  ferror
+  func  fgets
+  func  strstr
+  func  tolower
+  func  strcspn
+  func  strspn
+  func  stat
+  func  closedir
+  func  opendir
+  func  readdir
+  func  getauxval
+  func  fstat
+  func  gettimeofday
+  func  open
+  func  gmtime_r
+  func  sscanf
+  func  fileno
+  func  fputc
+  func  fputs
+  func  sigaction
+  func  signal
+  func  tcgetattr
+  func  tcsetattr
+  func  pthread_exit
+  func  shutdown
+  func  __cmsg_nxthdr
+  func  getpeername
+  func  recvfrom
+  func  recvmmsg
+  func  sendmmsg
+  func  sendto
+  func  socketpair
+  func  lseek
+  func  inet_pton
+  func  __strchr_chk
+  func  strnlen
+  func  inet_ntop
+  func  setvbuf
+  func  utime
+  func  lstat
+  func  __open_2
+  func  getcwd
+  func  __readlink_chk
+  func  readlink
+  func  rmdir
+  func  unlink
+  func  access
+  func  ftruncate
+  func  fcntl
+  func  pread
+  func  pwrite
+  func  fchmod
+  func  fchown
+  func  geteuid
+  func  mremap
+  func  fsync
+  func  utimes
+  func  localtime
+  func  memrchr
+  func  fdopen
+  data  stdin
+  data  stdout
+  func  accept4
+  func  __FD_SET_chk
+  func  strerror_r
+  func  select
+  func  eventfd
+  func  if_nametoindex
+  func  strpbrk
+  func  sendmsg
+  func  realpath
+  func  strtoll
+  func  nan
+  func  frexp
+  func  modf
+  func  localtime_r
+  func  mktime
+  func  wcslen
+  func  sigfillset
+  func  pthread_sigmask
+  func  prctl
+  func  pthread_getschedparam
+  func  _exit
+  func  __gnu_strerror_r
+  func  strcasecmp
+  func  __read_chk
+  func  strtof
+  func  printf
+  func  strtoull
+  func  __system_property_get
+  func  strtod
+  func  setjmp
+  func  longjmp
+  func  atof
+  func  exit
+  func  bsearch
+  func  epoll_create1
+  func  epoll_ctl
+  func  epoll_wait
+  func  timerfd_create
+  func  timerfd_settime
+  func  recvmsg
+  func  atan
+  func  clock
+  func  atan2
+  func  snprintf
+  func  wmemcmp
+  func  asin
+  func  cosh
+  func  sinh
+  func  tanh
+  func  tan
+  func  atanf
+  func  atoll
+  func  remquof
+  func  cbrt
+  func  cbrtf
+  func  scalbn
+  func  hypotf
+  func  modff
+  func  coshf
+  func  sinhf
+  func  tanhf
+  func  atol
+  func  localeconv
+  func  fscanf
+  func  gettid
+  func  erfcf
+  func  raise
+  func  clearerr
+  func  strncasecmp
+  func  __FD_ISSET_chk
+  func  gethostname
+  func  puts
+  func  pthread_attr_setschedparam
+  func  difftime
+  func  exp
+  func  pow
+  func  fmod
+  func  log
+  func  log2
+  func  log10
+  func  round
+  func  sin
+  func  cos
+  func  frexpf
+  func  remainderf
+  func  getppid
+  func  ldexpf
+  func  finitef
+  func  srand
+  func  erff
+  func  ilogb
+  func  posix_fallocate
+  func  sched_get_priority_max
+  func  sched_setscheduler
+  func  hypot
+  func  __pread_chk
+  func  __stack_chk_fail
+  func  sigaltstack
+  func  getpagesize
+  func  fork
+  func  waitpid
+  func  execv
+  func  execve
+  data  optarg
+  func  getopt_long
+  data  optind
+  func  getuid
+  func  sched_getscheduler
+  func  sched_getparam
+  func  getpriority
+  func  uname
+  func  tzset
+  data  tzname
+  data  daylight
+  data  timezone
+  func  writev
+  func  sigemptyset
+  data  environ
+  func  pread64
+  func  ptrace
+  func  pipe
+  func  pthread_condattr_init
+  func  pthread_condattr_setclock
+  func  pthread_condattr_destroy
+  func  ldiv
+  func  sched_get_priority_min
+  func  pthread_setschedparam
+  func  epoll_create
+  func  __FD_CLR_chk
+  func  expm1
+  func  if_indextoname
+  func  _Exit
+  func  sched_getcpu
+  func  statvfs
+  func  mallinfo
+  func  msync
+  func  dl_iterate_phdr
+  func  pthread_setname_np
+  func  pthread_getattr_np
+  func  pthread_attr_getstack
+  func  arc4random_buf
+  func  sysinfo
+  func  vasprintf
+  func  android_set_abort_message
+  func  openlog
+  func  syslog
+  func  closelog
+  func  ungetc
+  func  getc
+  func  ungetwc
+  func  getwc
+  func  fputwc
+  func  newlocale
+  func  uselocale
+  func  vsscanf
+  func  strftime_l
+  func  mbsrtowcs
+  func  freelocale
+  func  strcoll_l
+  func  strxfrm_l
+  func  wcscoll_l
+  func  wcsxfrm_l
+  func  iswlower_l
+  func  iswspace_l
+  func  iswprint_l
+  func  iswblank_l
+  func  iswcntrl_l
+  func  iswupper_l
+  func  iswalpha_l
+  func  iswdigit_l
+  func  iswpunct_l
+  func  iswxdigit_l
+  func  towupper_l
+  func  towlower_l
+  func  btowc
+  func  wctob
+  func  wcsnrtombs
+  func  wcrtomb
+  func  mbsnrtowcs
+  func  mbrtowc
+  func  mbtowc
+  func  __ctype_get_mb_cur_max
+  func  mbrlen
+  func  strtoll_l
+  func  strtoull_l
+  func  strtold_l
+  func  __cxa_thread_atexit_impl
+  func  sinf
+  func  sincosf
+  func  exp2
+  func  sincos
+  func  llroundf
+  func  fmal
+  func  llroundl
+  func  exp2f
+  func  lroundf
+  func  log10f
+  func  llround
+  func  logf
+  func  powf
+  func  fmodf
+  func  log2f
+  func  expf
+  func  powl
+  func  floorf
+  func  lround
+  func  roundl
+  func  cosf
+  func  ceilf
+  func  strncat
+  data  __stack_chk_guard
+
+## libc.so (LIBC_N): 5
+  func  __fread_chk
+  func  __fwrite_chk
+  func  __write_chk
+  data  in6addr_any
+  data  in6addr_loopback
+
+## libc.so (LIBC_O): 1
+  func  __sendto_chk
+
+## JNI exports: 589
+  JNI_OnLoad
+  Java_com_google_androidgamesdk_GameActivity_initializeNativeCode
+  Java_com_roblox_client_JNIAAssetManagerSetup_initNative
+  Java_com_roblox_client_LocalStorageManager_initStorageManagerNative
+  Java_com_roblox_client_LocalStorageManager_initStorageManagerNativeV3
+  Java_com_roblox_client_flags_FlagJniInterface_nativeGetFFlag
+  Java_com_roblox_client_flags_FlagJniInterface_nativeGetFInt
+  Java_com_roblox_client_flags_FlagJniInterface_nativeGetFString
+  Java_com_roblox_client_flags_FlagJniInterface_nativeInitializeNativeFlags
+  Java_com_roblox_client_flags_FlagJniInterface_nativeRegisterFFlag
+  Java_com_roblox_client_flags_FlagJniInterface_nativeRegisterFInt
+  Java_com_roblox_client_flags_FlagJniInterface_nativeRegisterFString
+  Java_com_roblox_client_flags_FlagJniInterface_nativeRegisterJavaFlagProvider
+  Java_com_roblox_client_purchase_IAPPurchaseManager_nativeBeginPaymentsProtocolPurchase
+  Java_com_roblox_client_purchase_IAPPurchaseManager_nativeBeginPaymentsProtocolPurchaseV2
+  Java_com_roblox_client_purchase_IAPPurchaseManager_nativeFinishPaymentsProtocolPurchase
+  Java_com_roblox_client_purchase_IAPPurchaseManager_nativeFinishPaymentsProtocolPurchaseV2
+  Java_com_roblox_client_purchase_IAPPurchaseManager_nativeFinishPaymentsProtocolPurchaseWithReturn
+  Java_com_roblox_client_purchase_IAPPurchaseManager_nativeInvokeStore
+  Java_com_roblox_client_purchase_IAPPurchaseManager_nativePerformSubscriptionPurchase
+  Java_com_roblox_client_purchase_IAPPurchaseManager_nativeSetCheckoutSessionId
+  Java_com_roblox_client_purchase_IAPPurchaseManager_nativeSetMetricsPurchaseType
+  Java_com_roblox_client_purchase_IAPPurchaseManager_nativeSetPaymentSessionId
+  Java_com_roblox_client_purchase_IAPPurchaseManager_nativeSetPaymentsProtocolIsInApp
+  Java_com_roblox_client_purchase_IAPPurchaseManager_nativeSetProviderCurrencyCode
+  Java_com_roblox_client_purchase_IAPPurchaseManager_nativeSetPurchaseId
+  Java_com_roblox_client_purchase_IAPPurchaseManager_nativeSetPurchaseTokenAndPackageNamePaymentsProtocol
+  Java_com_roblox_client_purchase_IAPPurchaseManager_nativeSetUserId
+  Java_com_roblox_client_scheduledwork_OtaConfigHandler_nativeCommitOtaConfig
+  Java_com_roblox_client_scheduledwork_OtaConfigHandler_nativeGetEngineVersion
+  Java_com_roblox_client_scheduledwork_OtaConfigHandler_nativeVerifyAndPromoteBlob
+  Java_com_roblox_client_startup_MainGameActivity_nativeAppBridgeSetInitParams
+  Java_com_roblox_client_startup_MainGameActivity_nativeEnableVersionBFlagCache
+  Java_com_roblox_client_startup_MainGameActivity_nativePreloadFlagOverrides
+  Java_com_roblox_client_startup_MainGameActivity_nativeRetryInit
+  Java_com_roblox_client_startup_MainGameActivity_nativeSetAssetPath
+  Java_com_roblox_engine_jni_InputTraceBridge_nativeRecordTouchEvent
+  Java_com_roblox_engine_jni_NativeAppBridgeInterface_nativeAppBridgeAppStart__Ljava_lang_String_2Ljava_lang_String_2ZLjava_lang_String_2Ljava_lang_String_2Ljava_lang_String_2
+  Java_com_roblox_engine_jni_NativeAppBridgeInterface_setEnableConnectivityV2ForAndroid
+  Java_com_roblox_engine_jni_NativeAppBridgeInterface_setIsFirstInstall
+  Java_com_roblox_engine_jni_NativeGLInterface_enableVRVirtualInput
+  Java_com_roblox_engine_jni_NativeGLInterface_getActiveShaders
+  Java_com_roblox_engine_jni_NativeGLInterface_getIxpEnrolledExperiments
+  Java_com_roblox_engine_jni_NativeGLInterface_getRolloutFlagsInControl
+  Java_com_roblox_engine_jni_NativeGLInterface_getRolloutFlagsInVariant
+  Java_com_roblox_engine_jni_NativeGLInterface_initMaquettesSDK
+  Java_com_roblox_engine_jni_NativeGLInterface_isColdStartDeeplinkToGame
+  Java_com_roblox_engine_jni_NativeGLInterface_isVRVirtualInputFlagEnabled
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeStartLuaAppDM
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2DestroyApp
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2InitWithParams
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2LeaveGame
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2LeaveGameAfterIdle
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2OnLowMemory
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2OnLowMemoryForRenderView
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2PauseApp
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2PauseGame
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2ResumeGameWithPlatformParams
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2SendAppEventOnAppReady
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2SendAppEventOnGameLoaded
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2StartAppWithParams
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2StartGameWithParam
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2UpdateSurfaceAppWithPlatformParams
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2UpdateSurfaceGameWithPlatformParams
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeAppBridgeV2UserDidLogout
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeBroadcastConnection
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeBroadcastEventWithNamespace
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeCallMessagesFromMainThread
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeFetchLmkdProperties
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeGameGlobalInit
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeGetTextBoxInfo
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeHandleBackPressed
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeImageSavedToAlbumFinished
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeInGamePurchaseFinished
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeInGamePurchaseFinishedV2
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeInitBenchmarkSettings
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeInitClientSettings
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeInitClientSettingsSigned
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeMarketplacePurchaseFinished
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeOOAPPurchaseFinished
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeOnExperienceSessionPause
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeOnExperienceSessionResume
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeOnFragmentStart
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeOnFragmentStop
+  Java_com_roblox_engine_jni_NativeGLInterface_nativePassCurrentDisplayRefreshRate
+  Java_com_roblox_engine_jni_NativeGLInterface_nativePassKeyEvent
+  Java_com_roblox_engine_jni_NativeGLInterface_nativePassSupportedRefreshRates
+  Java_com_roblox_engine_jni_NativeGLInterface_nativePassText
+  Java_com_roblox_engine_jni_NativeGLInterface_nativePostClientSettingsLoadedInitialization3
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeReleaseAllRbxEventStreams
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeReleaseFocus
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeReportToDiagByCountryCode
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeReturnPressedFromOnScreenKeyboard
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeScheduleOnFirstFrame
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeSendExtendedAnalytics
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeSendExtendedAnalyticsJoinData
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeSetAppPreviousExitReasons
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeUpdateAdapterInit
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeUpdateMobileHapticsState
+  Java_com_roblox_engine_jni_NativeGLInterface_nativeUserGameSettingsGetReducedMotion
+  Java_com_roblox_engine_jni_NativeGLInterface_readLocalFlags
+  Java_com_roblox_engine_jni_NativeGLInterface_reportBatteryStateChanged
+  Java_com_roblox_engine_jni_NativeGLInterface_reportBatteryStatus
+  Java_com_roblox_engine_jni_NativeGLInterface_reportNetworkStateChanged
+  Java_com_roblox_engine_jni_NativeGLInterface_reportNetworkTypeChanged
+  Java_com_roblox_engine_jni_NativeGLInterface_reportThermalStateChanged
+  Java_com_roblox_engine_jni_NativeGLInterface_screenTimeResume
+  Java_com_roblox_engine_jni_NativeGLInterface_screenTimeStart
+  Java_com_roblox_engine_jni_NativeGLInterface_screenTimeStartByGuac
+  Java_com_roblox_engine_jni_NativeGLInterface_screenTimeStop
+  Java_com_roblox_engine_jni_NativeGLInterface_setIrisJoinTimeEnabled
+  Java_com_roblox_engine_jni_NativeGLInterface_setMobileAdvertisingId
+  Java_com_roblox_engine_jni_NativeGLInterface_setTaskSchedulerBackgroundMode
+  Java_com_roblox_engine_jni_NativeGLInterface_setVRCameraCFrame
+  Java_com_roblox_engine_jni_NativeGLInterface_setVRWorldRayCFrameFromScreenPosition
+  Java_com_roblox_engine_jni_NativeGLInterface_setVirtualVRJoyStickPosition
+  Java_com_roblox_engine_jni_NativeGLInterface_setWebviewUserAgent
+  Java_com_roblox_engine_jni_NativeGLInterface_shouldDisplayOpenGLUnsupportedMessage
+  Java_com_roblox_engine_jni_NativeGLInterface_syncTextboxTextAndCursorPosition2
+  Java_com_roblox_engine_jni_NativeGLInterface_takeScreenshot
+  Java_com_roblox_engine_jni_NativeGLInterface_updateAppUISizes
+  Java_com_roblox_engine_jni_NativeGLInterface_updateKeyboardSize
+  Java_com_roblox_engine_jni_NativeInputInterface_nativeGamepadAxisEvent
+  Java_com_roblox_engine_jni_NativeInputInterface_nativeGamepadButtonEvent
+  Java_com_roblox_engine_jni_NativeInputInterface_nativeGamepadConnectEventWithGamepadType
+  Java_com_roblox_engine_jni_NativeInputInterface_nativeGamepadDisconnectEvent
+  Java_com_roblox_engine_jni_NativeInputInterface_nativeGetMainWindowIsMouseLockedCenter
+  Java_com_roblox_engine_jni_NativeInputInterface_nativePassAccelerometerChange
+  Java_com_roblox_engine_jni_NativeInputInterface_nativePassGravityChange
+  Java_com_roblox_engine_jni_NativeInputInterface_nativePassGyroscopeChange
+  Java_com_roblox_engine_jni_NativeInputInterface_nativePassInput
+  Java_com_roblox_engine_jni_NativeInputInterface_nativePassInputBatch
+  Java_com_roblox_engine_jni_NativeInputInterface_nativePassLongPressGesture
+  Java_com_roblox_engine_jni_NativeInputInterface_nativePassMouseButton
+  Java_com_roblox_engine_jni_NativeInputInterface_nativePassMouseMove
+  Java_com_roblox_engine_jni_NativeInputInterface_nativePassMousePan
+  Java_com_roblox_engine_jni_NativeInputInterface_nativePassMousePinch
+  Java_com_roblox_engine_jni_NativeInputInterface_nativePassMouseWheel
+  Java_com_roblox_engine_jni_NativeInputInterface_nativePassPanGestureMultitouch
+  Java_com_roblox_engine_jni_NativeInputInterface_nativePassPanGestureWithVelocity
+  Java_com_roblox_engine_jni_NativeInputInterface_nativePassPinchGesture
+  Java_com_roblox_engine_jni_NativeInputInterface_nativePassRotateGesture
+  Java_com_roblox_engine_jni_NativeInputInterface_nativePassSwipeGesture
+  Java_com_roblox_engine_jni_NativeInputInterface_nativePassTapGesture
+  Java_com_roblox_engine_jni_NativeInputInterface_nativePassTouchEndVelocity
+  Java_com_roblox_engine_jni_NativeInputInterface_nativeSetAccelerometerEnabled
+  Java_com_roblox_engine_jni_NativeInputInterface_nativeSetGamepadSupportedKeyWithGamepadType
+  Java_com_roblox_engine_jni_NativeInputInterface_nativeSetGamepadSupportedMotionWithGamepadType
+  Java_com_roblox_engine_jni_NativeInputInterface_nativeSetGyroscopeEnabled
+  Java_com_roblox_engine_jni_NativeInputInterface_nativeSetTVRemoteSupportedKey
+  Java_com_roblox_engine_jni_NativeInputInterface_nativeSignalGameStreamingResolutionReady
+  Java_com_roblox_engine_jni_NativeInputInterface_nativeTVRemoteButtonEvent
+  Java_com_roblox_engine_jni_NativeInputInterface_nativeTVRemoteConnectEvent
+  Java_com_roblox_engine_jni_NativeInputInterface_nativeTVRemoteDisconnectEvent
+  Java_com_roblox_engine_jni_NativeInputInterface_nativeUpdateScreenOrientation
+  Java_com_roblox_engine_jni_NativeReportingInterface_applicationBackgrounded
+  Java_com_roblox_engine_jni_NativeReportingInterface_applicationForegrounded
+  Java_com_roblox_engine_jni_NativeReportingInterface_flushEngineTelemetryV1Events
+  Java_com_roblox_engine_jni_NativeReportingInterface_flushEngineTelemetryV2Events
+  Java_com_roblox_engine_jni_NativeReportingInterface_gameBackgrounded
+  Java_com_roblox_engine_jni_NativeReportingInterface_gameForegrounded
+  Java_com_roblox_engine_jni_NativeReportingInterface_getPushNotificationSessionInfo
+  Java_com_roblox_engine_jni_NativeReportingInterface_initAppShellReporter
+  Java_com_roblox_engine_jni_NativeReportingInterface_pushNotificationInteracted
+  Java_com_roblox_engine_jni_NativeReportingInterface_pushNotificationReceived
+  Java_com_roblox_engine_jni_NativeReportingInterface_setAppSuspended
+  Java_com_roblox_engine_jni_NativeReportingInterface_stopPushNotificationSession
+  Java_com_roblox_engine_jni_NativeSettingsInterface_getInteractiveAssertsEnabled
+  Java_com_roblox_engine_jni_NativeSettingsInterface_getRunningArchitecture
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeCPUSupportsNEON
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeConfigureDevRpc
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeGetCookiesForDomain
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeGetCookiesInNetscapeFormat
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeGetCpuFamilyAndFeatures
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeGetDevRpcConfiguration
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeInitAppCrashpadReporter
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeInitCrashpad
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeInitFastLog
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeIsDevRpcEnabled
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeIsLuaLoginEnabled
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeOverrideChannelPlatformName
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeOverrideChannelPlatformName2
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeParseRandomChannelSelection
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeRunCrashpadHandler
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetBaseDataDirectories
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetBaseUrl
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetCacheDirectory
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetDefaultAppPolicyFile
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetDeviceInfo
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetExceptionReasonFilename
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetExternalDirectory
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetFilesDirectory
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetHttpClientProxy
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetMultipleCookies
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetPlatformHeadersWithIdfa
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetPreferencesFile
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetRobloxChannel
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetRobloxVersion
+  Java_com_roblox_engine_jni_NativeSettingsInterface_nativeSetUserId
+  Java_com_roblox_engine_jni_NativeVideoInterface_connectListener
+  Java_com_roblox_engine_jni_NativeVideoInterface_createCameraStream
+  Java_com_roblox_engine_jni_NativeVideoInterface_destroyCameraStream
+  Java_com_roblox_engine_jni_NativeVideoInterface_nativeGetCameraDevices
+  Java_com_roblox_engine_jni_NativeVideoInterface_openVideoStream
+  Java_com_roblox_engine_jni_NativeVideoInterface_setPlaying
+  Java_com_roblox_engine_jni_dev_DevBranchAndCommitInterface_nativeGetDevBranch
+  Java_com_roblox_engine_jni_dev_DevBranchAndCommitInterface_nativeGetDevCommit
+  Java_com_roblox_engine_jni_dev_DevBranchAndCommitInterface_nativeSetDevBranch
+  Java_com_roblox_engine_jni_dev_DevBranchAndCommitInterface_nativeSetDevBranchCommitAndTrigger
+  Java_com_roblox_engine_jni_dev_DevBranchAndCommitInterface_nativeSetDevCommit
+  Java_com_roblox_engine_jni_dev_DevBranchAndCommitInterface_nativeTriggerAppConfigurationChanged
+  Java_com_roblox_engine_jni_memstorage_Connection_disconnect
+  Java_com_roblox_engine_jni_memstorage_Connection_releaseConnection
+  Java_com_roblox_engine_jni_memstorage_MemStorage_bind
+  Java_com_roblox_engine_jni_memstorage_MemStorage_fire
+  Java_com_roblox_engine_jni_memstorage_MemStorage_getItem
+  Java_com_roblox_engine_jni_memstorage_MemStorage_hasItem
+  Java_com_roblox_engine_jni_memstorage_MemStorage_removeItem
+  Java_com_roblox_engine_jni_memstorage_MemStorage_setItem
+  Java_com_roblox_engine_jni_meta_NativeMetaInterface_getDeviceAttestationToken
+  Java_com_roblox_protocols_appagesignalsplatforminterface_generated_IAppAgeSignalsCore_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_appagesignalsplatforminterface_generated_IAppAgeSignalsCore_00024CppProxy_native_1onGetAgeSignalFailed
+  Java_com_roblox_protocols_appagesignalsplatforminterface_generated_IAppAgeSignalsCore_00024CppProxy_native_1onGetAgeSignalSucceeded
+  Java_com_roblox_protocols_appagesignalsplatforminterface_generated_IAppAgeSignalsCore_setPlatformImpl
+  Java_com_roblox_protocols_appagesignalsplatforminterface_generated_IPlatformAppAgeSignals_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_appagesignalsplatforminterface_generated_IPlatformAppAgeSignals_00024CppProxy_native_1getAgeSignal
+  Java_com_roblox_protocols_appagesignalsplatforminterface_generated_IPlatformAppAgeSignals_00024CppProxy_native_1isAgeSignalAvailable
+  Java_com_roblox_protocols_apphangmonitor_AppHangMonitor_createAppHangMonitor
+  Java_com_roblox_protocols_apphangmonitor_AppHangMonitor_nativePause
+  Java_com_roblox_protocols_apphangmonitor_AppHangMonitor_nativeResume
+  Java_com_roblox_protocols_apphangmonitor_AppHangMonitor_nativeStartMonitoring
+  Java_com_roblox_protocols_bugreporterplatforminterface_generated_IBugReporterCore_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_bugreporterplatforminterface_generated_IBugReporterCore_00024CppProxy_native_1requestBugReport
+  Java_com_roblox_protocols_bugreporterplatforminterface_generated_IBugReporterCore_setPlatformImpl
+  Java_com_roblox_protocols_bugreporterplatforminterface_generated_IPlatformBugReporter_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_bugreporterplatforminterface_generated_IPlatformBugReporter_00024CppProxy_native_1isAvailable
+  Java_com_roblox_protocols_callingplatforminterface_generated_ICallingCoreListener_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_callingplatforminterface_generated_ICallingCoreListener_00024CppProxy_native_1answerIncomingCall
+  Java_com_roblox_protocols_callingplatforminterface_generated_ICallingCoreListener_00024CppProxy_native_1createCall
+  Java_com_roblox_protocols_callingplatforminterface_generated_ICallingCoreListener_00024CppProxy_native_1endCall
+  Java_com_roblox_protocols_callingplatforminterface_generated_ICallingCoreListener_00024CppProxy_native_1receiveIncomingCall
+  Java_com_roblox_protocols_callingplatforminterface_generated_ICallingCoreListener_00024CppProxy_native_1reportCallAudioActivation
+  Java_com_roblox_protocols_callingplatforminterface_generated_ICallingCoreListener_setPlatformImpl
+  Java_com_roblox_protocols_callingplatforminterface_generated_IPlatformCalling_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_callingplatforminterface_generated_IPlatformCalling_00024CppProxy_native_1onCallingRemoved
+  Java_com_roblox_protocols_callingplatforminterface_generated_IPlatformCalling_00024CppProxy_native_1onCallingStateChange
+  Java_com_roblox_protocols_connectivityv2platforminterface_generated_IConnectivityV2CoreListener_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_connectivityv2platforminterface_generated_IConnectivityV2CoreListener_00024CppProxy_native_1reportNetworkChanged
+  Java_com_roblox_protocols_connectivityv2platforminterface_generated_IConnectivityV2CoreListener_00024CppProxy_native_1reportNetworkChangedV2
+  Java_com_roblox_protocols_connectivityv2platforminterface_generated_IConnectivityV2CoreListener_setPlatformImpl
+  Java_com_roblox_protocols_connectivityv2platforminterface_generated_IPlatformConnectivityV2_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_connectivityv2platforminterface_generated_IPlatformConnectivityV2_00024CppProxy_native_1startMonitoring
+  Java_com_roblox_protocols_connectivityv2platforminterface_generated_IPlatformConnectivityV2_00024CppProxy_native_1stopMonitoring
+  Java_com_roblox_protocols_designfoundationsplatforminterface_generated_IDesignFoundationsCoreListener_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_designfoundationsplatforminterface_generated_IDesignFoundationsCoreListener_setPlatformImpl
+  Java_com_roblox_protocols_designfoundationsplatforminterface_generated_IPlatformDesignFoundations_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_designfoundationsplatforminterface_generated_IPlatformDesignFoundations_00024CppProxy_native_1onTokensCleared
+  Java_com_roblox_protocols_designfoundationsplatforminterface_generated_IPlatformDesignFoundations_00024CppProxy_native_1onTokensUpdated
+  Java_com_roblox_protocols_devicedisplayplatforminterface_generated_IDeviceDisplayHandlerCore_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_devicedisplayplatforminterface_generated_IDeviceDisplayHandlerCore_00024CppProxy_native_1getBrightness
+  Java_com_roblox_protocols_devicedisplayplatforminterface_generated_IDeviceDisplayHandlerCore_00024CppProxy_native_1isAvailable
+  Java_com_roblox_protocols_devicedisplayplatforminterface_generated_IDeviceDisplayHandlerCore_00024CppProxy_native_1setBrightness
+  Java_com_roblox_protocols_devicedisplayplatforminterface_generated_IDeviceDisplayHandlerCore_00024CppProxy_native_1setBrightnessToDefault
+  Java_com_roblox_protocols_devicedisplayplatforminterface_generated_IDeviceDisplayHandlerCore_setPlatformImpl
+  Java_com_roblox_protocols_devicedisplayplatforminterface_generated_IPlatformDeviceDisplayHandler_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_devicedisplayplatforminterface_generated_IPlatformDeviceDisplayHandler_00024CppProxy_native_1getBrightness
+  Java_com_roblox_protocols_devicedisplayplatforminterface_generated_IPlatformDeviceDisplayHandler_00024CppProxy_native_1hasCapability
+  Java_com_roblox_protocols_devicedisplayplatforminterface_generated_IPlatformDeviceDisplayHandler_00024CppProxy_native_1isAvailable
+  Java_com_roblox_protocols_devicedisplayplatforminterface_generated_IPlatformDeviceDisplayHandler_00024CppProxy_native_1setBrightness
+  Java_com_roblox_protocols_devicedisplayplatforminterface_generated_IPlatformDeviceDisplayHandler_00024CppProxy_native_1setBrightnessToDefault
+  Java_com_roblox_protocols_devicedisplayplatforminterface_generated_IPlatformDeviceDisplayHandler_00024CppProxy_native_1setKeepAwake
+  Java_com_roblox_protocols_externalidentityplatforminterface_generated_IExternalIdentityCoreListener_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_externalidentityplatforminterface_generated_IExternalIdentityCoreListener_00024CppProxy_native_1onCapabilitiesResult
+  Java_com_roblox_protocols_externalidentityplatforminterface_generated_IExternalIdentityCoreListener_00024CppProxy_native_1onProofCommitStarted
+  Java_com_roblox_protocols_externalidentityplatforminterface_generated_IExternalIdentityCoreListener_00024CppProxy_native_1onProofResult
+  Java_com_roblox_protocols_externalidentityplatforminterface_generated_IExternalIdentityCoreListener_setPlatformImpl
+  Java_com_roblox_protocols_externalidentityplatforminterface_generated_IPlatformExternalIdentity_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_externalidentityplatforminterface_generated_IPlatformExternalIdentity_00024CppProxy_native_1acquireProof
+  Java_com_roblox_protocols_externalidentityplatforminterface_generated_IPlatformExternalIdentity_00024CppProxy_native_1cancel
+  Java_com_roblox_protocols_externalidentityplatforminterface_generated_IPlatformExternalIdentity_00024CppProxy_native_1getCapabilities
+  Java_com_roblox_protocols_filepickerplatforminterface_generated_IFilePickerCoreListener_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_filepickerplatforminterface_generated_IFilePickerCoreListener_00024CppProxy_native_1onLoadCompleted
+  Java_com_roblox_protocols_filepickerplatforminterface_generated_IFilePickerCoreListener_00024CppProxy_native_1onPickCompleted
+  Java_com_roblox_protocols_filepickerplatforminterface_generated_IFilePickerCoreListener_setPlatformImpl
+  Java_com_roblox_protocols_filepickerplatforminterface_generated_IPlatformFilePicker_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_filepickerplatforminterface_generated_IPlatformFilePicker_00024CppProxy_native_1cancelLoad
+  Java_com_roblox_protocols_filepickerplatforminterface_generated_IPlatformFilePicker_00024CppProxy_native_1isAvailable
+  Java_com_roblox_protocols_filepickerplatforminterface_generated_IPlatformFilePicker_00024CppProxy_native_1isSupported
+  Java_com_roblox_protocols_filepickerplatforminterface_generated_IPlatformFilePicker_00024CppProxy_native_1loadFile
+  Java_com_roblox_protocols_filepickerplatforminterface_generated_IPlatformFilePicker_00024CppProxy_native_1pickFiles
+  Java_com_roblox_protocols_filepickerplatforminterface_generated_IPlatformFilePicker_00024CppProxy_native_1releaseLoadedFile
+  Java_com_roblox_protocols_filepickerplatforminterface_generated_IPlatformFilePicker_00024CppProxy_native_1releasePickedFile
+  Java_com_roblox_protocols_localstorageplatforminterface_generated_ILocalStorageHandlerCore_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_localstorageplatforminterface_generated_ILocalStorageHandlerCore_setPlatformImpl
+  Java_com_roblox_protocols_localstorageplatforminterface_generated_IPlatformLocalStorageHandler_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_localstorageplatforminterface_generated_IPlatformLocalStorageHandler_00024CppProxy_native_1deleteCurrentUserValues
+  Java_com_roblox_protocols_localstorageplatforminterface_generated_IPlatformLocalStorageHandler_00024CppProxy_native_1deleteSecureValue
+  Java_com_roblox_protocols_localstorageplatforminterface_generated_IPlatformLocalStorageHandler_00024CppProxy_native_1deleteUserValues
+  Java_com_roblox_protocols_localstorageplatforminterface_generated_IPlatformLocalStorageHandler_00024CppProxy_native_1getCurrentUser
+  Java_com_roblox_protocols_localstorageplatforminterface_generated_IPlatformLocalStorageHandler_00024CppProxy_native_1getSecureValue
+  Java_com_roblox_protocols_localstorageplatforminterface_generated_IPlatformLocalStorageHandler_00024CppProxy_native_1getSecureValueForCurrentUser
+  Java_com_roblox_protocols_localstorageplatforminterface_generated_IPlatformLocalStorageHandler_00024CppProxy_native_1getSecureValueForUser
+  Java_com_roblox_protocols_localstorageplatforminterface_generated_IPlatformLocalStorageHandler_00024CppProxy_native_1getUsers
+  Java_com_roblox_protocols_localstorageplatforminterface_generated_IPlatformLocalStorageHandler_00024CppProxy_native_1setCurrentUser
+  Java_com_roblox_protocols_localstorageplatforminterface_generated_IPlatformLocalStorageHandler_00024CppProxy_native_1setSecureValue
+  Java_com_roblox_protocols_localstorageplatforminterface_generated_IPlatformLocalStorageHandler_00024CppProxy_native_1setSecureValueForCurrentUser
+  Java_com_roblox_protocols_localstorageplatforminterface_generated_IPlatformLocalStorageHandler_00024CppProxy_native_1setSecureValueForUser
+  Java_com_roblox_protocols_mediapicker_MediaPickerProtocol_getAssetFilePathParamName
+  Java_com_roblox_protocols_mediapicker_MediaPickerProtocol_getAssetTypeImages
+  Java_com_roblox_protocols_mediapicker_MediaPickerProtocol_getAssetTypeParamName
+  Java_com_roblox_protocols_mediapicker_MediaPickerProtocol_getAssetTypeVideos
+  Java_com_roblox_protocols_mediapicker_MediaPickerProtocol_getAvailableParamName
+  Java_com_roblox_protocols_mediapicker_MediaPickerProtocol_getErrorParamName
+  Java_com_roblox_protocols_mediapicker_MediaPickerProtocol_getIsAvailableId
+  Java_com_roblox_protocols_mediapicker_MediaPickerProtocol_getPermissionsParamName
+  Java_com_roblox_protocols_mediapicker_MediaPickerProtocol_getPickMediaId
+  Java_com_roblox_protocols_mediapicker_MediaPickerProtocol_getProtocolName
+  Java_com_roblox_protocols_mediapicker_MediaPickerProtocol_getSourceTypeCamera
+  Java_com_roblox_protocols_mediapicker_MediaPickerProtocol_getSourceTypeLibrary
+  Java_com_roblox_protocols_mediapicker_MediaPickerProtocol_getSourceTypeParamName
+  Java_com_roblox_protocols_mediapicker_MediaPickerProtocol_initializeMediaPickerProtocol
+  Java_com_roblox_protocols_mediapicker_MediaPickerProtocol_onMediaPickerResponse
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_INativeAdsCoreListener_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_INativeAdsCoreListener_00024CppProxy_native_1onAdProgress
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_INativeAdsCoreListener_00024CppProxy_native_1onCtaClick
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_INativeAdsCoreListener_00024CppProxy_native_1onGetQueryInfoCompleted
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_INativeAdsCoreListener_00024CppProxy_native_1onInitializeCompleted
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_INativeAdsCoreListener_00024CppProxy_native_1onInitializeSdkFailed
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_INativeAdsCoreListener_00024CppProxy_native_1onInitializeSdkSuccess
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_INativeAdsCoreListener_00024CppProxy_native_1onLoadInterstitialAdFailed
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_INativeAdsCoreListener_00024CppProxy_native_1onLoadInterstitialAdSuccess
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_INativeAdsCoreListener_00024CppProxy_native_1onReportAd
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_INativeAdsCoreListener_00024CppProxy_native_1onServeInterstitialAd
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_INativeAdsCoreListener_00024CppProxy_native_1onSetAdStringCompleted
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_INativeAdsCoreListener_00024CppProxy_native_1onShowAdCompleted
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_INativeAdsCoreListener_setPlatformImpl
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_IPlatformNativeAds_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_IPlatformNativeAds_00024CppProxy_native_1cleanupAd
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_IPlatformNativeAds_00024CppProxy_native_1destroyInterstitialAd
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_IPlatformNativeAds_00024CppProxy_native_1getQueryInfo
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_IPlatformNativeAds_00024CppProxy_native_1initialize
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_IPlatformNativeAds_00024CppProxy_native_1initializeSdk
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_IPlatformNativeAds_00024CppProxy_native_1install
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_IPlatformNativeAds_00024CppProxy_native_1loadInterstitialAd
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_IPlatformNativeAds_00024CppProxy_native_1onServeInterstitialAdFailed
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_IPlatformNativeAds_00024CppProxy_native_1onServeInterstitialAdResponse
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_IPlatformNativeAds_00024CppProxy_native_1setAdString
+  Java_com_roblox_protocols_nativeadsplatforminterface_generated_IPlatformNativeAds_00024CppProxy_native_1showAd
+  Java_com_roblox_protocols_pinshortcutplatforminterface_generated_IPinShortcutHandlerCore_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_pinshortcutplatforminterface_generated_IPinShortcutHandlerCore_setPlatformImpl
+  Java_com_roblox_protocols_pinshortcutplatforminterface_generated_IPlatformPinShortcut_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_pinshortcutplatforminterface_generated_IPlatformPinShortcut_00024CppProxy_native_1getDesiredThumbnailFormat
+  Java_com_roblox_protocols_pinshortcutplatforminterface_generated_IPlatformPinShortcut_00024CppProxy_native_1isAvailable
+  Java_com_roblox_protocols_pinshortcutplatforminterface_generated_IPlatformPinShortcut_00024CppProxy_native_1isPinExperienceV2Available
+  Java_com_roblox_protocols_pinshortcutplatforminterface_generated_IPlatformPinShortcut_00024CppProxy_native_1isRevealPinnedExperienceAvailable
+  Java_com_roblox_protocols_pinshortcutplatforminterface_generated_IPlatformPinShortcut_00024CppProxy_native_1pinExperience
+  Java_com_roblox_protocols_pinshortcutplatforminterface_generated_IPlatformPinShortcut_00024CppProxy_native_1pinExperienceV2
+  Java_com_roblox_protocols_pinshortcutplatforminterface_generated_IPlatformPinShortcut_00024CppProxy_native_1revealPinnedExperience
+  Java_com_roblox_protocols_pinshortcutplatforminterface_generated_IPlatformPinShortcut_00024CppProxy_native_1shouldShowLuaNotificationOnPinExperienceCompleted
+  Java_com_roblox_protocols_systemdialogplatforminterface_generated_IPlatformSystemDialogHandler_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_systemdialogplatforminterface_generated_IPlatformSystemDialogHandler_00024CppProxy_native_1dismiss
+  Java_com_roblox_protocols_systemdialogplatforminterface_generated_IPlatformSystemDialogHandler_00024CppProxy_native_1dismissAll
+  Java_com_roblox_protocols_systemdialogplatforminterface_generated_IPlatformSystemDialogHandler_00024CppProxy_native_1isAvailable
+  Java_com_roblox_protocols_systemdialogplatforminterface_generated_IPlatformSystemDialogHandler_00024CppProxy_native_1open
+  Java_com_roblox_protocols_systemdialogplatforminterface_generated_ISystemDialogCallback_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_systemdialogplatforminterface_generated_ISystemDialogCallback_00024CppProxy_native_1onCancelClicked
+  Java_com_roblox_protocols_systemdialogplatforminterface_generated_ISystemDialogCallback_00024CppProxy_native_1onClosed
+  Java_com_roblox_protocols_systemdialogplatforminterface_generated_ISystemDialogCallback_00024CppProxy_native_1onOkClicked
+  Java_com_roblox_protocols_systemdialogplatforminterface_generated_ISystemDialogCallback_00024CppProxy_native_1onOpened
+  Java_com_roblox_protocols_telemetrybindingsplatforminterface_generated_TelemetryBridge_00024CppProxy_nativeDestroy
+  Java_com_roblox_protocols_telemetrybindingsplatforminterface_generated_TelemetryBridge_boolFieldValue
+  Java_com_roblox_protocols_telemetrybindingsplatforminterface_generated_TelemetryBridge_doubleFieldValue
+  Java_com_roblox_protocols_telemetrybindingsplatforminterface_generated_TelemetryBridge_intFieldValue
+  Java_com_roblox_protocols_telemetrybindingsplatforminterface_generated_TelemetryBridge_logCounter
+  Java_com_roblox_protocols_telemetrybindingsplatforminterface_generated_TelemetryBridge_logEvent
+  Java_com_roblox_protocols_telemetrybindingsplatforminterface_generated_TelemetryBridge_logStat
+  Java_com_roblox_protocols_telemetrybindingsplatforminterface_generated_TelemetryBridge_stringFieldValue
+  Java_com_roblox_protocols_telemetrybindingsplatforminterface_generated_TelemetryBridge_telemetryConfig
+  Java_com_roblox_protocols_telemetrybindingsplatforminterface_generated_TelemetryBridge_telemetryConfigV3
+  Java_com_roblox_protocols_telemetrybindingsplatforminterface_generated_TelemetryBridge_telemetryData
+  Java_com_roblox_protocols_webview_DomainAllowListChecker_checkDomainAllowList
+  Java_com_roblox_protocols_webview_DomainAllowListChecker_enableDomainAllowListChecker
+  Java_com_roblox_protocols_webview_DomainAllowListChecker_isKnownTrustedDomain
+  Java_com_roblox_protocols_webview_WebViewProtocol_getAvailableKey
+  Java_com_roblox_protocols_webview_WebViewProtocol_getBackButtonVisibleKey
+  Java_com_roblox_protocols_webview_WebViewProtocol_getCloseWindowId
+  Java_com_roblox_protocols_webview_WebViewProtocol_getHandleWindowCloseId
+  Java_com_roblox_protocols_webview_WebViewProtocol_getHideHeaderKey
+  Java_com_roblox_protocols_webview_WebViewProtocol_getIsAvailableId
+  Java_com_roblox_protocols_webview_WebViewProtocol_getIsVisibleKey
+  Java_com_roblox_protocols_webview_WebViewProtocol_getMutateWindowId
+  Java_com_roblox_protocols_webview_WebViewProtocol_getOpenWindowId
+  Java_com_roblox_protocols_webview_WebViewProtocol_getProtocolName
+  Java_com_roblox_protocols_webview_WebViewProtocol_getSearchParamsKey
+  Java_com_roblox_protocols_webview_WebViewProtocol_getSearchTypeKey
+  Java_com_roblox_protocols_webview_WebViewProtocol_getShowDomainAsTitleKey
+  Java_com_roblox_protocols_webview_WebViewProtocol_getTitleKey
+  Java_com_roblox_protocols_webview_WebViewProtocol_getUrlKey
+  Java_com_roblox_protocols_webview_WebViewProtocol_getWindowTypeKey
+  Java_com_roblox_protocols_webview_WebViewProtocol_initializeAndroidWebViewProtocol
+  Java_com_roblox_protocols_webview_WebViewProtocol_signalJavascriptCallback
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getAuthenticationDigitsKey
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getClearDeviceListValue
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getCodeKey
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getConnectionInitValue
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getDeviceIntegrityAvailableMethodName
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getEndpointFoundValue
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getEndpointIdKey
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getEndpointLostValue
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getEndpointNameKey
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getEndpointTypeKey
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getGetIntegrityTokenMethodName
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getMagicLoginActionKey
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getMagicLoginEventMethodName
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getMagicLoginMethodName
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getProtocolName
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getRequestConnectionValue
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getRequestHashKey
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getResultKey
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getStartAdvertisementValue
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getStartDiscoveryValue
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getStopAdvertisementValue
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getStopDiscoveryValue
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getSupportKey
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getTimeoutKey
+  Java_com_roblox_universalapp_account_JNIAccountProtocol_getTokenKey
+  Java_com_roblox_universalapp_achievement_JNIAchievement_failure
+  Java_com_roblox_universalapp_achievement_JNIAchievement_init
+  Java_com_roblox_universalapp_achievement_JNIAchievement_success
+  Java_com_roblox_universalapp_activitylifecyclecallbacks_JNIActivityLifecycleCallbacks_nativeOnCreated
+  Java_com_roblox_universalapp_activitylifecyclecallbacks_JNIActivityLifecycleCallbacks_nativeOnDestroyed
+  Java_com_roblox_universalapp_activitylifecyclecallbacks_JNIActivityLifecycleCallbacks_nativeOnPaused
+  Java_com_roblox_universalapp_activitylifecyclecallbacks_JNIActivityLifecycleCallbacks_nativeOnPostCreated
+  Java_com_roblox_universalapp_activitylifecyclecallbacks_JNIActivityLifecycleCallbacks_nativeOnPostDestroyed
+  Java_com_roblox_universalapp_activitylifecyclecallbacks_JNIActivityLifecycleCallbacks_nativeOnPostPaused
+  Java_com_roblox_universalapp_activitylifecyclecallbacks_JNIActivityLifecycleCallbacks_nativeOnPostResumed
+  Java_com_roblox_universalapp_activitylifecyclecallbacks_JNIActivityLifecycleCallbacks_nativeOnPostStarted
+  Java_com_roblox_universalapp_activitylifecyclecallbacks_JNIActivityLifecycleCallbacks_nativeOnPostStopped
+  Java_com_roblox_universalapp_activitylifecyclecallbacks_JNIActivityLifecycleCallbacks_nativeOnPreCreated
+  Java_com_roblox_universalapp_activitylifecyclecallbacks_JNIActivityLifecycleCallbacks_nativeOnPreDestroyed
+  Java_com_roblox_universalapp_activitylifecyclecallbacks_JNIActivityLifecycleCallbacks_nativeOnPrePaused
+  Java_com_roblox_universalapp_activitylifecyclecallbacks_JNIActivityLifecycleCallbacks_nativeOnPreResumed
+  Java_com_roblox_universalapp_activitylifecyclecallbacks_JNIActivityLifecycleCallbacks_nativeOnPreStarted
+  Java_com_roblox_universalapp_activitylifecyclecallbacks_JNIActivityLifecycleCallbacks_nativeOnPreStopped
+  Java_com_roblox_universalapp_activitylifecyclecallbacks_JNIActivityLifecycleCallbacks_nativeOnResumed
+  Java_com_roblox_universalapp_activitylifecyclecallbacks_JNIActivityLifecycleCallbacks_nativeOnSaveInstanceState
+  Java_com_roblox_universalapp_activitylifecyclecallbacks_JNIActivityLifecycleCallbacks_nativeOnStarted
+  Java_com_roblox_universalapp_activitylifecyclecallbacks_JNIActivityLifecycleCallbacks_nativeOnStopped
+  Java_com_roblox_universalapp_ads_JNINativeAdsProtocol_getAdProgressMessageName
+  Java_com_roblox_universalapp_ads_JNINativeAdsProtocol_getAdTracingIdFieldName
+  Java_com_roblox_universalapp_ads_JNINativeAdsProtocol_getAdUnitIdFieldName
+  Java_com_roblox_universalapp_ads_JNINativeAdsProtocol_getClickCTAMessageName
+  Java_com_roblox_universalapp_ads_JNINativeAdsProtocol_getCloseAdMessageName
+  Java_com_roblox_universalapp_ads_JNINativeAdsProtocol_getErrorMessageFieldName
+  Java_com_roblox_universalapp_ads_JNINativeAdsProtocol_getExperimentVariantFieldName
+  Java_com_roblox_universalapp_ads_JNINativeAdsProtocol_getFFlagEnableLoadInterstitialAd
+  Java_com_roblox_universalapp_ads_JNINativeAdsProtocol_getGetQueryInfoMessageName
+  Java_com_roblox_universalapp_ads_JNINativeAdsProtocol_getGmaSdkBackgroundInstallIxpEnabled
+  Java_com_roblox_universalapp_ads_JNINativeAdsProtocol_getInitWithCallbackMessageName
+  Java_com_roblox_universalapp_ads_JNINativeAdsProtocol_getInstallMessageName
+  Java_com_roblox_universalapp_ads_JNINativeAdsProtocol_getInstantInstallFieldName
+  Java_com_roblox_universalapp_ads_JNINativeAdsProtocol_getProtocolName
+  Java_com_roblox_universalapp_ads_JNINativeAdsProtocol_getReportAdMessageName
+  Java_com_roblox_universalapp_ads_JNINativeAdsProtocol_getSetAdStringWithDetailedCallbackMessageName
+  Java_com_roblox_universalapp_ads_JNINativeAdsProtocol_getShowAdMessageName
+  Java_com_roblox_universalapp_ads_JNINativeAdsProtocol_getUninstallMessageName
+  Java_com_roblox_universalapp_applifecyclenativeadapter_JNIAppLifecycleNativeAdapter_setActive
+  Java_com_roblox_universalapp_applifecyclenativeadapter_JNIAppLifecycleNativeAdapter_setDetached
+  Java_com_roblox_universalapp_applifecyclenativeadapter_JNIAppLifecycleNativeAdapter_setHidden
+  Java_com_roblox_universalapp_applifecyclenativeadapter_JNIAppLifecycleNativeAdapter_setInactive
+  Java_com_roblox_universalapp_call_JNICallProtocol_getCallActionKey
+  Java_com_roblox_universalapp_call_JNICallProtocol_getCallIdKey
+  Java_com_roblox_universalapp_call_JNICallProtocol_getCalleeCombinedNameKey
+  Java_com_roblox_universalapp_call_JNICallProtocol_getCalleeUserIdKey
+  Java_com_roblox_universalapp_call_JNICallProtocol_getCallerCombinedNameKey
+  Java_com_roblox_universalapp_call_JNICallProtocol_getCallerUserIdKey
+  Java_com_roblox_universalapp_call_JNICallProtocol_getCancelCallId
+  Java_com_roblox_universalapp_call_JNICallProtocol_getCreatedUtcKey
+  Java_com_roblox_universalapp_call_JNICallProtocol_getFinishCallId
+  Java_com_roblox_universalapp_call_JNICallProtocol_getGameInstanceIdKey
+  Java_com_roblox_universalapp_call_JNICallProtocol_getHandleActiveCallId
+  Java_com_roblox_universalapp_call_JNICallProtocol_getHandleAnswerCallId
+  Java_com_roblox_universalapp_call_JNICallProtocol_getHandleConnectingCallId
+  Java_com_roblox_universalapp_call_JNICallProtocol_getHandleEndCallId
+  Java_com_roblox_universalapp_call_JNICallProtocol_getHandleInitCallId
+  Java_com_roblox_universalapp_call_JNICallProtocol_getHandleReceiveCallId
+  Java_com_roblox_universalapp_call_JNICallProtocol_getHandleRemovePendingReceivedCall
+  Java_com_roblox_universalapp_call_JNICallProtocol_getHandleTeleportingCallId
+  Java_com_roblox_universalapp_call_JNICallProtocol_getInitCallId
+  Java_com_roblox_universalapp_call_JNICallProtocol_getIsCalleeMicEnabledKey
+  Java_com_roblox_universalapp_call_JNICallProtocol_getIsDuplicateKey
+  Java_com_roblox_universalapp_call_JNICallProtocol_getIsExpiredKey
+  Java_com_roblox_universalapp_call_JNICallProtocol_getNotificationIdKey
+  Java_com_roblox_universalapp_call_JNICallProtocol_getPlaceIdKey
+  Java_com_roblox_universalapp_call_JNICallProtocol_getReceiveCallId
+  Java_com_roblox_universalapp_call_JNICallProtocol_getRejectCallId
+  Java_com_roblox_universalapp_call_JNICallProtocol_getReservedServerAccessCodeKey
+  Java_com_roblox_universalapp_call_JNICallProtocol_getSuppressCallId
+  Java_com_roblox_universalapp_call_JNICallProtocol_receiveCall
+  Java_com_roblox_universalapp_cookie_JNICookieManager_convertCookiesToNetscape
+  Java_com_roblox_universalapp_cookie_JNICookieManager_getCookie
+  Java_com_roblox_universalapp_cookie_JNICookieManager_setCookie
+  Java_com_roblox_universalapp_cookie_JNICookieManager_setCookiesFromDisk
+  Java_com_roblox_universalapp_cookie_JNICookieProtocol_updateOnSetCookieHandler
+  Java_com_roblox_universalapp_experience_JNIExperienceProtocol_getLaunchId
+  Java_com_roblox_universalapp_externalcontentsharing_JNIExternalContentSharingProtocol_getShareImageId
+  Java_com_roblox_universalapp_externalcontentsharing_JNIExternalContentSharingProtocol_getShareTextId
+  Java_com_roblox_universalapp_externalcontentsharing_JNIExternalContentSharingProtocol_getShareUrlId
+  Java_com_roblox_universalapp_externalcontentsharing_JNIExternalContentSharingProtocol_getShareVideoId
+  Java_com_roblox_universalapp_facialageestimation_JNIInquiryResultListener_onCancel
+  Java_com_roblox_universalapp_facialageestimation_JNIInquiryResultListener_onComplete
+  Java_com_roblox_universalapp_facialageestimation_JNIInquiryResultListener_onError
+  Java_com_roblox_universalapp_linking_JNIBaseUrlProtocol_init
+  Java_com_roblox_universalapp_linking_JNIBaseUrlProtocol_maybeHandleColdStartProtocolLaunch
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getAttributionAdNameKey
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getAttributionUrlKey
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getDetectURLId
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getDomainKey
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getDomainPlatform
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getEnableTrackingKey
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getHandleEngineURLId
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getHandleLuaURLId
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getHandlePlatformURLId
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getIsRegisteredKey
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getIsTrackingAvailableId
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getIsURLRegisteredId
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getIsURLRegisteredRequestId
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getIsURLRegisteredResponseId
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getMatchedUrlKey
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getOpenURLId
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getOpenURLRequestId
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getOpenURLResponseId
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getPendingURLId
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getProtocolName
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getRegisterURLId
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getSetTrackingEnabledId
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getSetUIDId
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getSuccessKey
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getTrackingAvailableKey
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getUIDKey
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_getUrlKey
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_nativeCreateAtIngress
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_nativeCreateAtIngressWithOrigin
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_nativeCreateInternalDlic
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_nativeDetectDlic
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_nativeDlicGetUrl
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_nativeDlicSetParams
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_nativeDlicSetState
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_nativeDlicSetTerminated
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_nativeDlicSetUrl
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_nativeEngineShouldHandleDlic
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_nativeReportReceived__Ljava_lang_String_2Ljava_lang_String_2
+  Java_com_roblox_universalapp_linking_JNILinkingProtocol_nativeReportReceived__Ljava_lang_String_2Ljava_lang_String_2Z
+  Java_com_roblox_universalapp_linking_JNIWebLoginProtocol_init
+  Java_com_roblox_universalapp_linking_JNIWebLoginProtocol_maybeHandleColdStartProtocolLaunch
+  Java_com_roblox_universalapp_logging_JNILoggingProtocol_nativeGetTimestamp
+  Java_com_roblox_universalapp_logging_JNILoggingProtocol_nativeLogEvent
+  Java_com_roblox_universalapp_logging_JNILoggingProtocol_nativeLogRobloxTelemetryEvent
+  Java_com_roblox_universalapp_messagebus_Connection_deleteSharedPtr
+  Java_com_roblox_universalapp_messagebus_Connection_isConnected
+  Java_com_roblox_universalapp_messagebus_MessageBus_callResponseHandlerRaw
+  Java_com_roblox_universalapp_messagebus_MessageBus_clearRequestHandler
+  Java_com_roblox_universalapp_messagebus_MessageBus_doSubscribeProtocolMethodRequestRaw
+  Java_com_roblox_universalapp_messagebus_MessageBus_doSubscribeProtocolMethodResponseRaw
+  Java_com_roblox_universalapp_messagebus_MessageBus_doSubscribeRaw
+  Java_com_roblox_universalapp_messagebus_MessageBus_getLastRaw
+  Java_com_roblox_universalapp_messagebus_MessageBus_getMessageId
+  Java_com_roblox_universalapp_messagebus_MessageBus_makeRequest
+  Java_com_roblox_universalapp_messagebus_MessageBus_makeRequestRaw
+  Java_com_roblox_universalapp_messagebus_MessageBus_publishProtocolMethodRequestRaw
+  Java_com_roblox_universalapp_messagebus_MessageBus_publishProtocolMethodResponseRaw
+  Java_com_roblox_universalapp_messagebus_MessageBus_publishRaw
+  Java_com_roblox_universalapp_messagebus_MessageBus_reportProtocolMethodRequestTelemetryData
+  Java_com_roblox_universalapp_messagebus_MessageBus_reportProtocolMethodResponseTelemetryData
+  Java_com_roblox_universalapp_messagebus_MessageBus_setRequestHandler
+  Java_com_roblox_universalapp_messagebus_MessageBus_setRequestHandlerAsync
+  Java_com_roblox_universalapp_messagebus_MessageBus_setRequestHandlerAsyncRaw
+  Java_com_roblox_universalapp_messagebus_MessageBus_setRequestHandlerRaw
+  Java_com_roblox_universalapp_messagebus_MessageBus_subscribe
+  Java_com_roblox_universalapp_systemtheme_JNISystemThemeProtocol_getProtocolName
+  Java_com_roblox_universalapp_systemtheme_JNISystemThemeProtocol_getSystemThemeParamKey
+  Java_com_roblox_universalapp_systemtheme_JNISystemThemeProtocol_getSystemThemeSetThemeMessage
+  Java_com_roblox_universalapp_systemtheme_JNISystemThemeProtocol_getSystemThemeUpdatedMessage
+  Java_com_roblox_universalapp_webrtc_WebRtcLoader_initialize
+  Java_com_roblox_universalapp_widgets_JNIWidgetDataProtocol_getProtocolName
+  Java_com_roblox_universalapp_widgets_JNIWidgetDataProtocol_getRecentlyPlayedRequestMessage
+  Java_com_roblox_universalapp_widgets_JNIWidgetDataProtocol_getRecentlyPlayedWidgetVariant
+  Java_com_roblox_universalapp_widgets_JNIWidgetDataProtocol_initializeProtocol
+  Java_org_fmod_FMOD_OutputAAudioHeadphonesChanged

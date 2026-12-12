@@ -1,0 +1,218 @@
+use std::sync::{Condvar, Mutex, OnceLock};
+use std::time::Duration;
+
+use super::{Call, Registry, string};
+use crate::device;
+use crate::jni::heap::{Handle, Value};
+use crate::jni::record;
+
+fn process_timestamp(_call: &Call) -> Value {
+    Value::Long(device::get().started.elapsed().as_millis() as i64)
+}
+
+pub fn device_static_params() -> Handle {
+    static PARAMS: OnceLock<Handle> = OnceLock::new();
+    *PARAMS.get_or_init(|| {
+        let d = device::get();
+        record(
+            "com/roblox/engine/jni/model/DeviceStaticParams",
+            &[
+                ("appBuildVariant", string(device::BUILD_VARIANT)),
+                ("appVersion", string(d.app_version.clone())),
+                ("cpu64Bit", Value::Boolean(true)),
+                ("deviceName", string(device::NAME)),
+                ("deviceSku", string(device::SKU)),
+                ("manufacturer", string(device::MANUFACTURER)),
+                ("osVersion", string(device::SDK_LEVEL)),
+                ("socModel", string(device::SOC_MODEL)),
+            ],
+        )
+    })
+}
+
+fn locale(_call: &Call) -> Value {
+    string("en_US")
+}
+
+fn roblox_locale(_call: &Call) -> Value {
+    string("en_us")
+}
+
+fn theme(_call: &Call) -> Value {
+    string("dark")
+}
+
+fn user_id(_call: &Call) -> Value {
+    Value::Long(crate::account::get().map_or(0, |a| a.user_id))
+}
+
+fn username(_call: &Call) -> Value {
+    string(crate::account::get().map_or("", |a| a.username.as_str()))
+}
+
+fn display_name(_call: &Call) -> Value {
+    string(crate::account::get().map_or("", |a| a.display_name.as_str()))
+}
+
+#[derive(Clone)]
+pub struct FocusedTextBox {
+    pub id: i64,
+    pub text: String,
+    pub cursor: usize,
+    pub multiline: bool,
+    pub hidden: bool,
+}
+
+const PASSWORD: i32 = 5;
+const NEW_PASSWORD: i32 = 9;
+
+const TEXT_BOX_INFO_FIELDS: [&str; 19] = [
+    "x",
+    "y",
+    "width",
+    "height",
+    "fontSize",
+    "multiline",
+    "xAlignment",
+    "yAlignment",
+    "textColor",
+    "font",
+    "textInputType",
+    "returnKeyType",
+    "manualFocusRelease",
+    "textWrapped",
+    "editable",
+    "paddingLeft",
+    "paddingTop",
+    "paddingRight",
+    "paddingBottom",
+];
+
+fn text_box_info_init(call: &Call) -> Value {
+    crate::jni::heap::with_heap(|h| {
+        let copied = match call.args {
+            [source] => h.get(source.as_handle()).map(|o| o.fields.clone()),
+            _ => None,
+        };
+        if let Some(object) = h.get_mut(call.this) {
+            match copied {
+                Some(fields) => object.fields = fields,
+                None => {
+                    for (name, value) in TEXT_BOX_INFO_FIELDS.iter().zip(call.args) {
+                        object.fields.insert((*name).to_string(), *value);
+                    }
+                }
+            }
+        }
+    });
+    Value::Void
+}
+
+fn text_box_info_field(info: crate::jni::heap::Handle, name: &str) -> Option<Value> {
+    crate::jni::heap::with_heap(|h| h.get(info).and_then(|o| o.fields.get(name).copied()))
+}
+
+fn hides_text(info: crate::jni::heap::Handle) -> bool {
+    text_box_info_field(info, "textInputType").is_some_and(|t| matches!(t.as_i64() as i32, PASSWORD | NEW_PASSWORD))
+}
+
+static FOCUSED_TEXT_BOX: Mutex<Option<FocusedTextBox>> = Mutex::new(None);
+
+pub fn focused_text_box() -> Option<FocusedTextBox> {
+    FOCUSED_TEXT_BOX.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+pub fn update_focused_text_box(update: impl FnOnce(&mut FocusedTextBox)) -> Option<FocusedTextBox> {
+    let mut focused = FOCUSED_TEXT_BOX.lock().unwrap_or_else(|e| e.into_inner());
+    let text_box = focused.as_mut()?;
+    update(text_box);
+    Some(text_box.clone())
+}
+
+fn byte_array_text(handle: crate::jni::heap::Handle) -> String {
+    crate::jni::heap::with_heap(|h| match h.get(handle).map(|o| &o.body) {
+        Some(crate::jni::heap::Body::Array(crate::jni::heap::Array::Byte(bytes))) => {
+            String::from_utf8_lossy(&bytes.iter().map(|b| *b as u8).collect::<Vec<_>>()).into_owned()
+        }
+        _ => String::new(),
+    })
+}
+
+fn show_keyboard(call: &Call) -> Value {
+    let text = byte_array_text(call.arg(2).as_handle());
+    let cursor = text.chars().count();
+    let text_box = FocusedTextBox {
+        id: call.arg(0).as_i64(),
+        text,
+        cursor,
+        multiline: text_box_info_field(call.arg(3).as_handle(), "multiline").is_some_and(|m| m.as_bool()),
+        hidden: hides_text(call.arg(3).as_handle()),
+    };
+    crate::log!("roblox: text box {} focused", text_box.id);
+    *FOCUSED_TEXT_BOX.lock().unwrap_or_else(|e| e.into_inner()) = Some(text_box);
+    Value::Void
+}
+
+fn hide_keyboard(_call: &Call) -> Value {
+    *FOCUSED_TEXT_BOX.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    Value::Void
+}
+
+fn get_webview_user_agent(_call: &Call) -> Value {
+    crate::window::run_on_ui_thread(crate::runtime::answer_webview_user_agent);
+    Value::Void
+}
+
+fn get_mobile_advertising_id(_call: &Call) -> Value {
+    crate::window::run_on_ui_thread(crate::runtime::answer_advertising_id);
+    Value::Void
+}
+
+fn data_model_notification(call: &Call) -> Value {
+    let text = |i: usize| crate::jni::heap::with_heap(|h| h.string_text(call.arg(i).as_handle())).unwrap_or_default();
+    let detail: String = text(1).chars().take(200).collect();
+    crate::log!("roblox: data model notification {} {detail}", text(0));
+    Value::Void
+}
+
+static NOTIFICATIONS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+static NOTIFIED: Condvar = Condvar::new();
+
+fn app_bridge_notification(call: &Call) -> Value {
+    let (name, payload) = (call.string_arg(0), call.string_arg(1));
+    crate::log!("roblox: app bridge notification {name} {payload}");
+    NOTIFICATIONS.lock().unwrap_or_else(|e| e.into_inner()).push((name, payload));
+    NOTIFIED.notify_all();
+    Value::Void
+}
+
+pub fn wait_for_notification(name: &str, timeout: Duration) -> bool {
+    let notifications = NOTIFICATIONS.lock().unwrap_or_else(|e| e.into_inner());
+    let (notifications, _) = NOTIFIED
+        .wait_timeout_while(notifications, timeout, |list| !list.iter().any(|(n, _)| n == name))
+        .unwrap_or_else(|e| e.into_inner());
+    notifications.iter().any(|(n, _)| n == name)
+}
+
+fn get_device_static_params(_call: &Call) -> Value {
+    Value::Object(device_static_params())
+}
+
+pub fn register(registry: &mut Registry) {
+    registry.insert("com/roblox/universalapp/logging/LoggingProtocol.getProcessTimestamp", process_timestamp);
+    registry.insert("com/roblox/engine/jni/NativeGLJavaInterface.getDeviceStaticParams", get_device_static_params);
+    registry.insert("com/roblox/engine/jni/locale/NativeLocaleJavaInterface.getLocale", locale);
+    registry.insert("com/roblox/engine/jni/NativeGLJavaInterface.onAppBridgeNotification", app_bridge_notification);
+    registry.insert("com/roblox/engine/jni/NativeGLJavaInterface.showKeyboard", show_keyboard);
+    registry.insert("com/roblox/engine/jni/NativeGLJavaInterface.getWebViewUserAgent", get_webview_user_agent);
+    registry.insert("com/roblox/engine/jni/NativeGLJavaInterface.getMobileAdvertisingId", get_mobile_advertising_id);
+    registry.insert("com/roblox/engine/jni/NativeGLJavaInterface.onDataModelNotificationCallback", data_model_notification);
+    registry.insert("com/roblox/engine/jni/NativeGLJavaInterface.hideKeyboard", hide_keyboard);
+    registry.insert("com/roblox/engine/jni/model/NativeTextBoxInfo.<init>", text_box_info_init);
+    registry.insert("com/roblox/engine/jni/locale/NativeLocaleJavaInterface.getRobloxLocale", roblox_locale);
+    registry.insert("com/roblox/engine/jni/locale/NativeLocaleJavaInterface.getGameLocale", roblox_locale);
+    registry.insert("com/roblox/engine/jni/user/NativeUserJavaInterface.getTheme", theme);
+    registry.insert("com/roblox/engine/jni/user/NativeUserJavaInterface.getUserId", user_id);
+    registry.insert("com/roblox/engine/jni/user/NativeUserJavaInterface.getUsername", username);
+    registry.insert("com/roblox/engine/jni/user/NativeUserJavaInterface.getDisplayName", display_name);
+}

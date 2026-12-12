@@ -1,0 +1,16 @@
+[package]
+name = "quadrahq-vr"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+ab_glyph = "0.2.33"
+anyhow = "1.0.105"
+ash = { version = "0.38", default-features = false, features = ["std"] }
+libc = "0.2.191"
+object = { version = "0.36", default-features = false, features = ["read_core", "elf", "std"] }
+raw-window-handle = "0.6"
+serde_json = "1.0.157"
+ureq = "3"
+winit = "0.30"
