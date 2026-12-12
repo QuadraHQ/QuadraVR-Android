@@ -1,17 +1,20 @@
 use super::{Call, Registry};
-use crate::android::aaudio::{FRAMES_PER_BURST, SAMPLE_RATE};
+use crate::android::aaudio;
 use crate::jni::heap::Value;
+
+const FALLBACK_SAMPLE_RATE: i32 = 48_000;
+const FALLBACK_BLOCK_SIZE: i32 = 1024;
 
 fn yes(_call: &Call) -> Value {
     Value::Boolean(true)
 }
 
 fn output_sample_rate(_call: &Call) -> Value {
-    Value::Int(SAMPLE_RATE)
+    Value::Int(aaudio::playback_format().map_or(FALLBACK_SAMPLE_RATE, |(spec, _)| spec.freq))
 }
 
 fn output_block_size(_call: &Call) -> Value {
-    Value::Int(FRAMES_PER_BURST)
+    Value::Int(aaudio::playback_format().map_or(FALLBACK_BLOCK_SIZE, |(_, frames)| frames))
 }
 
 pub fn register(registry: &mut Registry) {
