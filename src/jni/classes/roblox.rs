@@ -43,15 +43,23 @@ fn theme(_call: &Call) -> Value {
 }
 
 fn user_id(_call: &Call) -> Value {
-    Value::Long(crate::account::get().map_or(0, |a| a.user_id))
+    Value::Long(crate::account::session_user().user_id)
 }
 
 fn username(_call: &Call) -> Value {
-    string(crate::account::get().map_or("", |a| a.username.as_str()))
+    string(crate::account::session_user().username)
 }
 
 fn display_name(_call: &Call) -> Value {
-    string(crate::account::get().map_or("", |a| a.display_name.as_str()))
+    string(crate::account::session_user().display_name)
+}
+
+fn is_under_13(_call: &Call) -> Value {
+    Value::Boolean(crate::account::session_user().is_under_13)
+}
+
+fn membership_type(_call: &Call) -> Value {
+    Value::Int(crate::account::session_user().membership_type)
 }
 
 #[derive(Clone)]
@@ -169,9 +177,14 @@ fn get_mobile_advertising_id(_call: &Call) -> Value {
 }
 
 fn data_model_notification(call: &Call) -> Value {
-    let text = |i: usize| crate::jni::heap::with_heap(|h| h.string_text(call.arg(i).as_handle())).unwrap_or_default();
-    let detail: String = text(1).chars().take(200).collect();
-    crate::log!("roblox: data model notification {} {detail}", text(0));
+    let (name, payload) = (call.string_arg(0), call.string_arg(1));
+    crate::account::observe_session_notification(&name, &payload);
+    if name == "LAUNCH_GAME" {
+        crate::window::launch_game(payload);
+    } else {
+        let detail: String = payload.chars().take(200).collect();
+        crate::log!("roblox: data model notification {name} {detail}");
+    }
     Value::Void
 }
 
@@ -180,6 +193,11 @@ static NOTIFIED: Condvar = Condvar::new();
 
 fn app_bridge_notification(call: &Call) -> Value {
     let (name, payload) = (call.string_arg(0), call.string_arg(1));
+    crate::account::observe_session_notification(&name, &payload);
+    if name == "LAUNCH_GAME" {
+        crate::window::launch_game(payload);
+        return Value::Void;
+    }
     crate::log!("roblox: app bridge notification {name} {payload}");
     NOTIFICATIONS.lock().unwrap_or_else(|e| e.into_inner()).push((name, payload));
     NOTIFIED.notify_all();
@@ -198,11 +216,23 @@ fn get_device_static_params(_call: &Call) -> Value {
     Value::Object(device_static_params())
 }
 
+fn game_did_leave(_call: &Call) -> Value {
+    crate::window::experience_ended(None);
+    Value::Void
+}
+
+fn exit_game_with_error(call: &Call) -> Value {
+    crate::window::experience_ended(Some(call.arg(0).as_i64() as i32));
+    Value::Void
+}
+
 pub fn register(registry: &mut Registry) {
     registry.insert("com/roblox/universalapp/logging/LoggingProtocol.getProcessTimestamp", process_timestamp);
     registry.insert("com/roblox/engine/jni/NativeGLJavaInterface.getDeviceStaticParams", get_device_static_params);
     registry.insert("com/roblox/engine/jni/locale/NativeLocaleJavaInterface.getLocale", locale);
     registry.insert("com/roblox/engine/jni/NativeGLJavaInterface.onAppBridgeNotification", app_bridge_notification);
+    registry.insert("com/roblox/engine/jni/NativeGLJavaInterface.gameDidLeave()V", game_did_leave);
+    registry.insert("com/roblox/engine/jni/NativeGLJavaInterface.exitGameWithError(I)V", exit_game_with_error);
     registry.insert("com/roblox/engine/jni/NativeGLJavaInterface.showKeyboard", show_keyboard);
     registry.insert("com/roblox/engine/jni/NativeGLJavaInterface.getWebViewUserAgent", get_webview_user_agent);
     registry.insert("com/roblox/engine/jni/NativeGLJavaInterface.getMobileAdvertisingId", get_mobile_advertising_id);
@@ -215,4 +245,6 @@ pub fn register(registry: &mut Registry) {
     registry.insert("com/roblox/engine/jni/user/NativeUserJavaInterface.getUserId", user_id);
     registry.insert("com/roblox/engine/jni/user/NativeUserJavaInterface.getUsername", username);
     registry.insert("com/roblox/engine/jni/user/NativeUserJavaInterface.getDisplayName", display_name);
+    registry.insert("com/roblox/engine/jni/user/NativeUserJavaInterface.getIsUnder13()Z", is_under_13);
+    registry.insert("com/roblox/engine/jni/user/NativeUserJavaInterface.getMembershipType()I", membership_type);
 }

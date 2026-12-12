@@ -3,6 +3,7 @@ use std::sync::OnceLock;
 
 use anyhow::{Context, Result, bail};
 
+use crate::jni::classes::experience::{JoinRequest, LAUNCH_CALLBACK};
 use crate::jni::heap::Handle;
 use crate::loader::{self, LoadedLibrary};
 use crate::splash::Splash;
@@ -222,6 +223,9 @@ fn create_data_model(splash: &Splash) -> Result<()> {
     if !jni::classes::roblox::wait_for_notification("APP_STARTED", std::time::Duration::from_secs(30)) {
         bail!("Roblox never reported APP_STARTED");
     }
+    if let Err(error) = subscribe_to_experience_launches() {
+        log!("runtime: could not subscribe to experience launches ({error})");
+    }
     call_native("NativeGLInterface", "nativeAppBridgeStartLuaAppDM", &[])?;
     log!("runtime: data model created");
     Ok(())
@@ -253,20 +257,25 @@ fn start_app(splash: &Splash, surface: Handle) -> Result<()> {
     splash.set_status("starting the Roblox app");
     pass_refresh_rate()?;
     activity_lifecycle(&["Created", "Started", "Resumed"])?;
+    show_app(surface)
+}
+
+fn show_app(surface: Handle) -> Result<()> {
     call_native("NativeGLInterface", "setTaskSchedulerBackgroundMode", &[0, jni::string("ASMA.start")])?;
+    let user = crate::account::session_user();
     let text = |s: &str| Value::Object(jni::string(s));
     let start_params = jni::record(
         "com/roblox/engine/jni/autovalue/AutoValue_StartAppParams",
         &[
             ("appStarterPlace", text(APP_STARTER_PLACE)),
             ("appStarterScript", text(APP_STARTER_SCRIPT)),
-            ("appUserId", Value::Long(crate::account::get().map_or(0, |a| a.user_id))),
-            ("isUnder13", Value::Boolean(false)),
-            ("membershipType", Value::Int(0)),
+            ("appUserId", Value::Long(user.user_id)),
+            ("isUnder13", Value::Boolean(user.is_under_13)),
+            ("membershipType", Value::Int(user.membership_type)),
             ("platformParams", Value::Object(platform_params())),
             ("selectedTheme", text("dark")),
             ("surface", Value::Object(surface)),
-            ("username", text(crate::account::get().map_or("", |a| a.username.as_str()))),
+            ("username", text(&user.username)),
             ("vrContext", Value::Object(0)),
         ],
     );
@@ -279,6 +288,42 @@ fn start_app(splash: &Splash, surface: Handle) -> Result<()> {
 const APP_STARTER_PLACE: &str = "rbxasset://places/Mobile.rbxl";
 const APP_STARTER_SCRIPT: &str = "LuaAppStarterScript";
 const INPUT_CLASS: &str = "NativeInputInterface";
+
+fn subscribe_to_experience_launches() -> Result<()> {
+    const EXPERIENCE_PROTOCOL: &str = "com/roblox/universalapp/experience/JNIExperienceProtocol";
+    const MESSAGE_BUS: &str = "com/roblox/universalapp/messagebus/MessageBus";
+    let subscribe: extern "C" fn(*mut jni::Env, Handle, Handle, Handle, u8) -> Handle =
+        unsafe { std::mem::transmute(native_address_in(MESSAGE_BUS, "doSubscribeRaw")?) };
+    let launch_id = call_native_in(EXPERIENCE_PROTOCOL, "getLaunchId", &[])?;
+    if launch_id == 0 {
+        bail!("experience protocol returned no launch message ID");
+    }
+    let callback = jni::record(LAUNCH_CALLBACK, &[]);
+    let connection = subscribe(jni::java_env(), jni::class(MESSAGE_BUS), launch_id, callback, 0);
+    if connection == 0 {
+        bail!("MessageBus returned no launch connection");
+    }
+    log!("runtime: subscribed to experience launches");
+    Ok(())
+}
+
+fn start_game(surface: Handle, payload: &str) -> Result<()> {
+    let request = JoinRequest::parse(payload)?;
+    let user = crate::account::session_user();
+    let params = request.start_game_params(surface, platform_params(), device_params(), &user)?;
+    let method = "nativeAppBridgeV2StartGameWithParam";
+    let start: extern "C" fn(*mut jni::Env, Handle, Handle) -> i32 =
+        unsafe { std::mem::transmute(native_address("NativeGLInterface", method)?) };
+    call_native("NativeGLInterface", "setTaskSchedulerBackgroundMode", &[0, jni::string("ES.onSurfaceCreated")])?;
+    remember_size_given_to_roblox();
+    let class = jni::class(&format!("{JNI_PACKAGE}/NativeGLInterface"));
+    let status = start(jni::java_env(), class, params);
+    if let Some(exception) = jni::pending_exception() {
+        bail!("{method} left a pending {exception}");
+    }
+    log!("runtime: submitted the game launch (native result {status})");
+    Ok(())
+}
 
 struct Input {
     mouse_move: extern "C" fn(*mut jni::Env, Handle, f32, f32, f32, f32),
@@ -389,7 +434,13 @@ fn edit_text_box(event: &InputEvent) -> Result<bool> {
     }
 }
 
-fn handle_input(input: &Input, surface: Handle, event: InputEvent) -> Result<bool> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scene {
+    App,
+    Experience,
+}
+
+fn handle_input(input: &Input, surface: Handle, scene: &mut Scene, event: InputEvent) -> Result<bool> {
     if edit_text_box(&event)? {
         return Ok(true);
     }
@@ -400,6 +451,21 @@ fn handle_input(input: &Input, surface: Handle, event: InputEvent) -> Result<boo
         InputEvent::MouseWheel { x, y, delta } => (input.mouse_wheel)(env, input.input_class, x, y, delta),
         InputEvent::Key { pressed, scancode, keycode, repeat } => (input.key)(env, input.gl_class, pressed as u8, scancode, keycode, repeat as u8),
         InputEvent::Text(_) => {}
+        InputEvent::LaunchGame(payload) if *scene == Scene::App => {
+            match start_game(surface, &payload) {
+                Ok(()) => *scene = Scene::Experience,
+                Err(error) => log!("runtime: could not start game ({error:#})"),
+            }
+        }
+        InputEvent::ExperienceEnded(error) if *scene == Scene::Experience => {
+            if let Some(code) = error {
+                log!("runtime: Roblox ended the experience with error {code}");
+            }
+            call_native("NativeGLInterface", "nativeAppBridgeV2LeaveGame", &[])?;
+            show_app(surface)?;
+            *scene = Scene::App;
+        }
+        InputEvent::LaunchGame(_) | InputEvent::ExperienceEnded(_) => {}
         InputEvent::Task(task) => task()?,
         InputEvent::Resized { width, height } => {
             let mut given = SIZE_GIVEN_TO_ROBLOX.lock().unwrap_or_else(|e| e.into_inner());
@@ -409,10 +475,18 @@ fn handle_input(input: &Input, surface: Handle, event: InputEvent) -> Result<boo
             *given = (width, height);
             drop(given);
             log!("runtime: window resized to {width}x{height}");
-            call_native("NativeGLInterface", "nativeAppBridgeV2UpdateSurfaceAppWithPlatformParams", &[surface, platform_params()])?;
+            let params = platform_params();
+            match *scene {
+                Scene::App => call_native("NativeGLInterface", "nativeAppBridgeV2UpdateSurfaceAppWithPlatformParams", &[surface, params])?,
+                Scene::Experience => call_native("NativeGLInterface", "nativeAppBridgeV2UpdateSurfaceGameWithPlatformParams", &[surface, params, 0])?,
+            };
         }
         InputEvent::Closed => {
-            call_native("NativeGLInterface", "nativeAppBridgeV2PauseApp", &[])?;
+            let method = match *scene {
+                Scene::App => "nativeAppBridgeV2PauseApp",
+                Scene::Experience => "nativeAppBridgeV2PauseGame",
+            };
+            call_native("NativeGLInterface", method, &[])?;
             return Ok(false);
         }
     }
@@ -436,13 +510,14 @@ fn run_ui_loop(surface: Handle) -> Result<()> {
     const WINDOW_EVENTS: i32 = 1;
     unsafe { android::looper::add_fd(looper, window::wake_fd(), WINDOW_EVENTS, 1, None, std::ptr::null_mut()) };
     let input = Input::new()?;
+    let mut scene = Scene::App;
     loop {
         let ident = unsafe { android::looper::poll_once(-1, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()) };
         if ident != WINDOW_EVENTS {
             continue;
         }
         for event in window::drain() {
-            if !handle_input(&input, surface, event)? {
+            if !handle_input(&input, surface, &mut scene, event)? {
                 log!("runtime: window closed");
                 unsafe { libc::_exit(0) };
             }
