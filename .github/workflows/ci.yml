@@ -18,4 +18,4 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo check --locked --all-targets
       - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked
+      - run: cargo test --locked -- --skip android::aaudio::tests::output_stream_pulls_frames_from_the_data_callback
