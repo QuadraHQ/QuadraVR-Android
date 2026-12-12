@@ -1,9 +1,15 @@
 use std::collections::HashMap;
-use std::ffi::{CStr, c_char, c_int, c_void};
-use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
+use std::ffi::{c_int, c_void};
+use std::sync::atomic::{AtomicI32, AtomicPtr, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
-use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+use sdl3::sys::audio::{
+    SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, SDL_AUDIO_DEVICE_DEFAULT_RECORDING, SDL_AUDIO_F32LE, SDL_AUDIO_S16LE, SDL_AudioSpec, SDL_AudioStream,
+    SDL_DestroyAudioStream, SDL_GetAudioStreamAvailable, SDL_GetAudioStreamData, SDL_OpenAudioDeviceStream, SDL_PauseAudioStreamDevice,
+    SDL_PutAudioStreamData, SDL_ResumeAudioStreamDevice,
+};
+use sdl3::sys::init::{SDL_INIT_AUDIO, SDL_InitSubSystem};
 
 use super::register;
 use crate::log;
@@ -12,6 +18,7 @@ pub const SAMPLE_RATE: i32 = 48_000;
 pub const FRAMES_PER_BURST: i32 = SAMPLE_RATE / 100;
 const BURSTS_PER_CAPACITY: i32 = 8;
 const BURSTS_PER_BUFFER: i32 = 2;
+const READ_POLL: Duration = Duration::from_millis(1);
 
 const AAUDIO_OK: i32 = 0;
 const AAUDIO_ERROR_DISCONNECTED: i32 = -899;
@@ -34,81 +41,22 @@ const AAUDIO_STREAM_STATE_STARTED: i32 = 4;
 const AAUDIO_STREAM_STATE_PAUSED: i32 = 6;
 const AAUDIO_STREAM_STATE_STOPPED: i32 = 10;
 const AAUDIO_STREAM_STATE_CLOSED: i32 = 12;
-const AAUDIO_STREAM_STATE_DISCONNECTED: i32 = 13;
 
 const AAUDIO_CALLBACK_RESULT_CONTINUE: i32 = 0;
 
-const PA_STREAM_PLAYBACK: c_int = 1;
-const PA_STREAM_RECORD: c_int = 2;
-const PA_SAMPLE_S16LE: c_int = 3;
-const PA_SAMPLE_FLOAT32LE: c_int = 5;
-const PA_DEFAULT: u32 = u32::MAX;
-
-#[repr(C)]
-struct PaSampleSpec {
-    format: c_int,
-    rate: u32,
-    channels: u8,
-}
-
-#[repr(C)]
-struct PaBufferAttr {
-    maxlength: u32,
-    tlength: u32,
-    prebuf: u32,
-    minreq: u32,
-    fragsize: u32,
-}
-
-type PaNew = unsafe extern "C" fn(*const c_char, *const c_char, c_int, *const c_char, *const c_char, *const PaSampleSpec, *const c_void, *const PaBufferAttr, *mut c_int) -> usize;
-type PaTransfer = unsafe extern "C" fn(usize, *mut c_void, usize, *mut c_int) -> c_int;
-type PaFree = unsafe extern "C" fn(usize);
-type PaStrerror = unsafe extern "C" fn(c_int) -> *const c_char;
-
-struct Pulse {
-    new: PaNew,
-    write: PaTransfer,
-    read: PaTransfer,
-    free: PaFree,
-    strerror: PaStrerror,
-}
-
-fn pulse() -> Option<&'static Pulse> {
-    static PULSE: OnceLock<Option<Pulse>> = OnceLock::new();
-    PULSE
-        .get_or_init(|| {
-            let library = unsafe { libc::dlopen(c"libpulse-simple.so.0".as_ptr(), libc::RTLD_NOW) };
-            if library.is_null() {
-                log!("aaudio: the host has no libpulse-simple.so.0");
-                return None;
-            }
-            let find = |name: &CStr| {
-                let address = unsafe { libc::dlsym(library, name.as_ptr()) };
-                (!address.is_null()).then_some(address as usize)
-            };
-            unsafe {
-                Some(Pulse {
-                    new: std::mem::transmute::<usize, PaNew>(find(c"pa_simple_new")?),
-                    write: std::mem::transmute::<usize, PaTransfer>(find(c"pa_simple_write")?),
-                    read: std::mem::transmute::<usize, PaTransfer>(find(c"pa_simple_read")?),
-                    free: std::mem::transmute::<usize, PaFree>(find(c"pa_simple_free")?),
-                    strerror: std::mem::transmute::<usize, PaStrerror>(find(c"pa_strerror")?),
-                })
-            }
-        })
-        .as_ref()
-}
-
-fn describe(pulse: &Pulse, error: c_int) -> String {
-    unsafe { CStr::from_ptr((pulse.strerror)(error)) }.to_string_lossy().into_owned()
-}
-
 pub fn available() -> bool {
-    pulse().is_some()
+    static STARTED: OnceLock<bool> = OnceLock::new();
+    *STARTED.get_or_init(|| {
+        sdl3::hint::set("SDL_AUDIO_DEVICE_SAMPLE_FRAMES", &FRAMES_PER_BURST.to_string());
+        let started = unsafe { SDL_InitSubSystem(SDL_INIT_AUDIO) };
+        if !started {
+            log!("aaudio: SDL audio did not start: {}", sdl3::get_error());
+        }
+        started
+    })
 }
 
 type DataCallback = unsafe extern "C" fn(*mut Stream, *mut c_void, *mut c_void, i32) -> i32;
-type ErrorCallback = unsafe extern "C" fn(*mut Stream, *mut c_void, i32);
 
 #[derive(Clone, Copy)]
 struct Config {
@@ -119,14 +67,16 @@ struct Config {
     capacity: i32,
     data_callback: Option<DataCallback>,
     data_user_data: usize,
-    error_callback: Option<ErrorCallback>,
-    error_user_data: usize,
 }
 
 impl Config {
     fn bytes_per_frame(&self) -> usize {
         let sample = if self.format == AAUDIO_FORMAT_PCM_I16 { 2 } else { 4 };
         sample * self.channel_count as usize
+    }
+
+    fn input(&self) -> bool {
+        self.direction == AAUDIO_DIRECTION_INPUT
     }
 }
 
@@ -135,10 +85,9 @@ pub struct Builder(Config);
 pub struct Stream {
     config: Config,
     buffer_size: AtomicI32,
-    connection: AtomicUsize,
+    device: AtomicPtr<SDL_AudioStream>,
     state: Mutex<i32>,
     changed: Condvar,
-    worker: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl Stream {
@@ -151,91 +100,67 @@ impl Stream {
         self.changed.notify_all();
     }
 
-    fn connect(&self) -> i32 {
-        if self.connection.load(Ordering::Acquire) != 0 {
-            return AAUDIO_OK;
+    fn connect(&self) -> Result<*mut SDL_AudioStream, i32> {
+        if !available() {
+            return Err(AAUDIO_ERROR_UNAVAILABLE);
         }
-        let Some(pulse) = pulse() else { return AAUDIO_ERROR_UNAVAILABLE };
+        let device = self.device.load(Ordering::Acquire);
+        if !device.is_null() {
+            return Ok(device);
+        }
         let config = &self.config;
-        let spec = PaSampleSpec {
-            format: if config.format == AAUDIO_FORMAT_PCM_I16 { PA_SAMPLE_S16LE } else { PA_SAMPLE_FLOAT32LE },
-            rate: config.sample_rate as u32,
-            channels: config.channel_count as u8,
+        let spec = SDL_AudioSpec {
+            format: if config.format == AAUDIO_FORMAT_PCM_I16 { SDL_AUDIO_S16LE } else { SDL_AUDIO_F32LE },
+            channels: config.channel_count,
+            freq: config.sample_rate,
         };
-        let buffer_bytes = (self.buffer_size.load(Ordering::Relaxed) as usize * config.bytes_per_frame()) as u32;
-        let burst_bytes = (FRAMES_PER_BURST as usize * config.bytes_per_frame()) as u32;
-        let (direction, attr) = if config.direction == AAUDIO_DIRECTION_INPUT {
-            (PA_STREAM_RECORD, PaBufferAttr { maxlength: PA_DEFAULT, tlength: PA_DEFAULT, prebuf: PA_DEFAULT, minreq: PA_DEFAULT, fragsize: burst_bytes })
-        } else {
-            (PA_STREAM_PLAYBACK, PaBufferAttr { maxlength: PA_DEFAULT, tlength: buffer_bytes, prebuf: PA_DEFAULT, minreq: burst_bytes, fragsize: PA_DEFAULT })
-        };
-        let mut error = 0;
-        let connection = unsafe { (pulse.new)(std::ptr::null(), c"quadrahq-vr".as_ptr(), direction, std::ptr::null(), c"Roblox".as_ptr(), &spec, std::ptr::null(), &attr, &mut error) };
-        if connection == 0 {
-            log!("aaudio: could not open a host audio stream: {}", describe(pulse, error));
-            return AAUDIO_ERROR_UNAVAILABLE;
+        let id = if config.input() { SDL_AUDIO_DEVICE_DEFAULT_RECORDING } else { SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK };
+        let callback = config.data_callback.map(|_| exchange as unsafe extern "C" fn(*mut c_void, *mut SDL_AudioStream, c_int, c_int));
+        let device = unsafe { SDL_OpenAudioDeviceStream(id, &spec, callback, self as *const Stream as *mut c_void) };
+        if device.is_null() {
+            log!("aaudio: SDL could not open an audio device: {}", sdl3::get_error());
+            return Err(AAUDIO_ERROR_UNAVAILABLE);
         }
-        self.connection.store(connection, Ordering::Release);
-        AAUDIO_OK
+        self.device.store(device, Ordering::Release);
+        Ok(device)
     }
 
     fn disconnect(&self) {
-        let connection = self.connection.swap(0, Ordering::AcqRel);
-        if let (Some(pulse), true) = (pulse(), connection != 0) {
-            unsafe { (pulse.free)(connection) };
+        let device = self.device.swap(std::ptr::null_mut(), Ordering::AcqRel);
+        if !device.is_null() {
+            unsafe { SDL_DestroyAudioStream(device) };
         }
     }
 
-    fn transfer(&self, buffer: *mut c_void, frames: i32) -> Result<(), c_int> {
-        let pulse = pulse().ok_or(0)?;
-        let transfer = if self.config.direction == AAUDIO_DIRECTION_INPUT { pulse.read } else { pulse.write };
-        let mut error = 0;
-        let bytes = frames as usize * self.config.bytes_per_frame();
-        match unsafe { transfer(self.connection.load(Ordering::Acquire), buffer, bytes, &mut error) } {
-            0 => Ok(()),
-            _ => Err(error),
-        }
-    }
-
-    fn join_worker(&self) {
-        let worker = self.worker.lock().unwrap_or_else(|e| e.into_inner()).take();
-        match worker {
-            Some(worker) if worker.thread().id() != std::thread::current().id() => drop(worker.join()),
-            Some(worker) => *self.worker.lock().unwrap_or_else(|e| e.into_inner()) = Some(worker),
-            None => {}
+    fn pull(&self, buffer: &mut [u8]) {
+        let config = self.config;
+        let Some(callback) = config.data_callback else { return };
+        let handle = self as *const Stream as *mut Stream;
+        if unsafe { callback(handle, config.data_user_data as *mut c_void, buffer.as_mut_ptr().cast(), FRAMES_PER_BURST) } != AAUDIO_CALLBACK_RESULT_CONTINUE {
+            self.set_state(AAUDIO_STREAM_STATE_STOPPED);
         }
     }
 }
 
-fn run_callbacks(stream: &'static Stream) {
-    let config = stream.config;
-    let Some(callback) = config.data_callback else { return };
-    let mut buffer = vec![0u8; FRAMES_PER_BURST as usize * config.bytes_per_frame()];
-    let handle = stream as *const Stream as *mut Stream;
-    let input = config.direction == AAUDIO_DIRECTION_INPUT;
-    while *stream.state() == AAUDIO_STREAM_STATE_STARTED {
-        let moved = if input { stream.transfer(buffer.as_mut_ptr().cast(), FRAMES_PER_BURST) } else { Ok(()) };
-        let result = moved.and_then(|()| {
-            let wants = unsafe { callback(handle, config.data_user_data as *mut c_void, buffer.as_mut_ptr().cast(), FRAMES_PER_BURST) };
-            if !input {
-                stream.transfer(buffer.as_mut_ptr().cast(), FRAMES_PER_BURST)?;
-            }
-            Ok(wants)
-        });
-        match result {
-            Ok(AAUDIO_CALLBACK_RESULT_CONTINUE) => {}
-            Ok(_) => return stream.set_state(AAUDIO_STREAM_STATE_STOPPED),
-            Err(error) => {
-                log!("aaudio: the host audio stream failed: {}", pulse().map_or_else(String::new, |p| describe(p, error)));
-                stream.set_state(AAUDIO_STREAM_STATE_DISCONNECTED);
-                if let Some(on_error) = config.error_callback {
-                    let user_data = config.error_user_data;
-                    let handle = handle as usize;
-                    std::thread::spawn(move || unsafe { on_error(handle as *mut Stream, user_data as *mut c_void, AAUDIO_ERROR_DISCONNECTED) });
-                }
-                return;
-            }
+unsafe extern "C" fn exchange(stream: *mut c_void, device: *mut SDL_AudioStream, additional: c_int, _total: c_int) {
+    let Some(stream) = (unsafe { stream.cast::<Stream>().as_ref() }) else { return };
+    let burst = FRAMES_PER_BURST * stream.config.bytes_per_frame() as c_int;
+    let mut buffer = vec![0u8; burst as usize];
+    if stream.config.input() {
+        while *stream.state() == AAUDIO_STREAM_STATE_STARTED && unsafe { SDL_GetAudioStreamAvailable(device) } >= burst {
+            unsafe { SDL_GetAudioStreamData(device, buffer.as_mut_ptr().cast(), burst) };
+            stream.pull(&mut buffer);
         }
+        return;
+    }
+    let mut fed = 0;
+    while fed < additional {
+        buffer.fill(0);
+        if *stream.state() == AAUDIO_STREAM_STATE_STARTED {
+            stream.pull(&mut buffer);
+        }
+        unsafe { SDL_PutAudioStreamData(device, buffer.as_ptr().cast(), burst) };
+        fed += burst;
     }
 }
 
@@ -255,8 +180,6 @@ unsafe extern "C" fn create_stream_builder(out: *mut *mut Builder) -> i32 {
         capacity: 0,
         data_callback: None,
         data_user_data: 0,
-        error_callback: None,
-        error_user_data: 0,
     };
     unsafe { *out = Box::into_raw(Box::new(Builder(config))) };
     AAUDIO_OK
@@ -296,12 +219,7 @@ unsafe extern "C" fn set_data_callback(builder: *mut Builder, callback: Option<D
     }
 }
 
-unsafe extern "C" fn set_error_callback(builder: *mut Builder, callback: Option<ErrorCallback>, user_data: *mut c_void) {
-    unsafe {
-        (*builder).0.error_callback = callback;
-        (*builder).0.error_user_data = user_data as usize;
-    }
-}
+unsafe extern "C" fn ignore_error_callback(_builder: *mut Builder, _callback: usize, _user_data: *mut c_void) {}
 
 unsafe extern "C" fn ignore_builder_setting(_builder: *mut Builder, _value: i32) {}
 
@@ -320,20 +238,19 @@ unsafe extern "C" fn open_stream(builder: *mut Builder, out: *mut *mut Stream) -
         config.sample_rate = SAMPLE_RATE;
     }
     if config.channel_count <= 0 {
-        config.channel_count = if config.direction == AAUDIO_DIRECTION_INPUT { 1 } else { 2 };
+        config.channel_count = if config.input() { 1 } else { 2 };
     }
     config.capacity = config.capacity.max(FRAMES_PER_BURST * BURSTS_PER_CAPACITY);
     let stream = Stream {
         config,
         buffer_size: AtomicI32::new(FRAMES_PER_BURST * BURSTS_PER_BUFFER),
-        connection: AtomicUsize::new(0),
+        device: AtomicPtr::new(std::ptr::null_mut()),
         state: Mutex::new(AAUDIO_STREAM_STATE_OPEN),
         changed: Condvar::new(),
-        worker: Mutex::new(None),
     };
     log!(
         "aaudio: opened an {} stream, {} Hz, {} channels, format {}, callback {}",
-        if config.direction == AAUDIO_DIRECTION_INPUT { "input" } else { "output" },
+        if config.input() { "input" } else { "output" },
         config.sample_rate,
         config.channel_count,
         config.format,
@@ -345,49 +262,45 @@ unsafe extern "C" fn open_stream(builder: *mut Builder, out: *mut *mut Stream) -
 
 unsafe extern "C" fn request_start(stream: *mut Stream) -> i32 {
     let Some(stream) = (unsafe { self::stream(stream) }) else { return AAUDIO_ERROR_NULL };
-    if [AAUDIO_STREAM_STATE_CLOSED, AAUDIO_STREAM_STATE_DISCONNECTED].contains(&*stream.state()) {
+    if *stream.state() == AAUDIO_STREAM_STATE_CLOSED {
         return AAUDIO_ERROR_INVALID_STATE;
     }
-    stream.join_worker();
-    let connected = stream.connect();
-    if connected != AAUDIO_OK {
-        return connected;
-    }
+    let device = match stream.connect() {
+        Ok(device) => device,
+        Err(error) => return error,
+    };
     stream.set_state(AAUDIO_STREAM_STATE_STARTED);
-    if stream.config.data_callback.is_some() {
-        let worker = std::thread::Builder::new().name("aaudio".into()).spawn(move || run_callbacks(stream));
-        *stream.worker.lock().unwrap_or_else(|e| e.into_inner()) = worker.ok();
+    if !unsafe { SDL_ResumeAudioStreamDevice(device) } {
+        log!("aaudio: SDL could not start the audio device: {}", sdl3::get_error());
+        stream.set_state(AAUDIO_STREAM_STATE_STOPPED);
+        return AAUDIO_ERROR_UNAVAILABLE;
     }
     AAUDIO_OK
 }
 
 unsafe extern "C" fn request_pause(stream: *mut Stream) -> i32 {
     let Some(stream) = (unsafe { self::stream(stream) }) else { return AAUDIO_ERROR_NULL };
-    if stream.config.direction == AAUDIO_DIRECTION_INPUT {
+    if stream.config.input() {
         return AAUDIO_ERROR_INVALID_STATE;
     }
     stream.set_state(AAUDIO_STREAM_STATE_PAUSED);
-    stream.join_worker();
+    let device = stream.device.load(Ordering::Acquire);
+    if !device.is_null() {
+        unsafe { SDL_PauseAudioStreamDevice(device) };
+    }
     AAUDIO_OK
 }
 
 unsafe extern "C" fn request_stop(stream: *mut Stream) -> i32 {
     let Some(stream) = (unsafe { self::stream(stream) }) else { return AAUDIO_ERROR_NULL };
     stream.set_state(AAUDIO_STREAM_STATE_STOPPED);
-    stream.join_worker();
-    if stream.worker.lock().unwrap_or_else(|e| e.into_inner()).is_none() {
-        stream.disconnect();
-    }
+    stream.disconnect();
     AAUDIO_OK
 }
 
 unsafe extern "C" fn close(handle: *mut Stream) -> i32 {
     let Some(stream) = (unsafe { self::stream(handle) }) else { return AAUDIO_ERROR_NULL };
     stream.set_state(AAUDIO_STREAM_STATE_CLOSED);
-    stream.join_worker();
-    if stream.worker.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
-        return AAUDIO_ERROR_INVALID_STATE;
-    }
     stream.disconnect();
     drop(unsafe { Box::from_raw(handle) });
     AAUDIO_OK
@@ -407,17 +320,24 @@ unsafe extern "C" fn wait_for_state_change(stream: *mut Stream, input: i32, next
     if waited.timed_out() && *state == input { AAUDIO_ERROR_TIMEOUT } else { AAUDIO_OK }
 }
 
-unsafe extern "C" fn read(stream: *mut Stream, buffer: *mut c_void, frames: i32, _timeout_nanos: i64) -> i32 {
+unsafe extern "C" fn read(stream: *mut Stream, buffer: *mut c_void, frames: i32, timeout_nanos: i64) -> i32 {
     let Some(stream) = (unsafe { self::stream(stream) }) else { return AAUDIO_ERROR_NULL };
-    if stream.config.direction != AAUDIO_DIRECTION_INPUT || stream.config.data_callback.is_some() || frames < 0 {
+    if !stream.config.input() || stream.config.data_callback.is_some() || frames < 0 {
         return AAUDIO_ERROR_ILLEGAL_ARGUMENT;
     }
-    if *stream.state() != AAUDIO_STREAM_STATE_STARTED {
+    let device = stream.device.load(Ordering::Acquire);
+    if *stream.state() != AAUDIO_STREAM_STATE_STARTED || device.is_null() {
         return AAUDIO_ERROR_INVALID_STATE;
     }
-    match stream.transfer(buffer, frames) {
-        Ok(()) => frames,
-        Err(_) => AAUDIO_ERROR_DISCONNECTED,
+    let frame = stream.config.bytes_per_frame() as c_int;
+    let wanted = frames * frame;
+    let deadline = Instant::now() + Duration::from_nanos(timeout_nanos.max(0) as u64);
+    while unsafe { SDL_GetAudioStreamAvailable(device) } < wanted && Instant::now() < deadline {
+        std::thread::sleep(READ_POLL);
+    }
+    match unsafe { SDL_GetAudioStreamData(device, buffer, wanted) } {
+        bytes if bytes < 0 => AAUDIO_ERROR_DISCONNECTED,
+        bytes => bytes / frame,
     }
 }
 
@@ -467,7 +387,7 @@ pub fn register(table: &mut HashMap<&'static str, usize>) {
         "AAudioStreamBuilder_setChannelCount" => set_channel_count,
         "AAudioStreamBuilder_setBufferCapacityInFrames" => set_buffer_capacity,
         "AAudioStreamBuilder_setDataCallback" => set_data_callback,
-        "AAudioStreamBuilder_setErrorCallback" => set_error_callback,
+        "AAudioStreamBuilder_setErrorCallback" => ignore_error_callback,
         "AAudioStreamBuilder_setPerformanceMode" => ignore_builder_setting,
         "AAudioStreamBuilder_setUsage" => ignore_builder_setting,
         "AAudioStreamBuilder_setInputPreset" => ignore_builder_setting,
@@ -493,6 +413,8 @@ pub fn register(table: &mut HashMap<&'static str, usize>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use std::sync::atomic::AtomicUsize;
 
     static FRAMES: AtomicUsize = AtomicUsize::new(0);
 
