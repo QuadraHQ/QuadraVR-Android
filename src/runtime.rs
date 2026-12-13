@@ -83,6 +83,7 @@ fn load_roblox(library: &Path, splash: &Splash) -> Result<&'static LoadedLibrary
             splash.set_status(&format!("running Roblox's static constructors ({done}/{total})"));
         }
     });
+    crate::vr_device::menu::install();
     crate::vr_device::mark_vr_app_build();
     let on_load = roblox.symbol("JNI_OnLoad").context("libroblox.so has no JNI_OnLoad")?;
     let on_load: extern "C" fn(*mut jni::Vm, *mut std::ffi::c_void) -> jni::Jint = unsafe { std::mem::transmute(on_load) };
@@ -535,20 +536,34 @@ fn handle_input(input: &Input, surface: Handle, scene: &mut Scene, event: InputE
         InputEvent::MouseButton { x, y, pressed, button } => (input.mouse_button)(env, input.input_class, x, y, pressed as u8, button),
         InputEvent::MouseWheel { x, y, delta } => (input.mouse_wheel)(env, input.input_class, x, y, delta),
         InputEvent::Key { pressed, scancode, keycode, repeat } => (input.key)(env, input.gl_class, pressed as u8, scancode, keycode, repeat as u8),
+        InputEvent::DismissVrSettingsMenu => {
+            if crate::vr_device::menu::take_dismissal() && *scene == Scene::Experience {
+                let escape_scancode = 1;
+                for pressed in [1, 0] {
+                    (input.key)(env, input.gl_class, pressed, escape_scancode, KEY_ESCAPE, 0);
+                }
+                log!("vr: dismissed hidden SettingsHub");
+            }
+        }
         InputEvent::Text(_) => {}
         InputEvent::LaunchGame(payload) if *scene == Scene::App => {
             match start_game(surface, &payload) {
-                Ok(()) => *scene = Scene::Experience,
+                Ok(()) => {
+                    *scene = Scene::Experience;
+                    crate::launcher::report_status("In experience");
+                }
                 Err(error) => log!("runtime: could not start game ({error:#})"),
             }
         }
         InputEvent::ExperienceEnded(error) if *scene == Scene::Experience => {
+            crate::vr_device::menu::reset();
             if let Some(code) = error {
                 log!("runtime: Roblox ended the experience with error {code}");
             }
             call_native("NativeGLInterface", "nativeAppBridgeV2LeaveGame", &[])?;
             show_app(surface)?;
             *scene = Scene::App;
+            crate::launcher::report_status("Roblox is running");
         }
         InputEvent::LaunchGame(_) | InputEvent::ExperienceEnded(_) => {}
         InputEvent::Task(task) => task()?,

@@ -9,22 +9,25 @@ mod crash;
 mod device;
 mod inspect;
 mod jni;
+mod launcher;
 mod loading_screen;
 mod loader;
 mod log;
+mod metrics;
 mod options;
 mod payload;
 mod runtime;
 mod settings;
 mod splash;
 mod stubs;
+mod ui_font;
 mod update;
 mod vr_device;
 mod window;
 mod xr;
 mod xr_controls;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
@@ -32,7 +35,8 @@ use anyhow::{Context, Result, bail};
 use crate::splash::Splash;
 
 const USAGE: &str = "Usage:
-  quadrahq-vr                     install the Android payload if needed and start Roblox
+  quadrahq-vr                     open the launcher in a terminal, or launch directly
+  quadrahq-vr tui                 open the terminal launcher
   quadrahq-vr run [libroblox.so]   start Roblox with the managed payload or a supplied library
       --fps <n|display|unlimited>  frame rate limit (default: the display's refresh rate)
       --flat                       start without a VR headset
@@ -53,7 +57,8 @@ fn launch(library: Option<&Path>, check_headset: bool) -> Result<()> {
         drop(splash);
         return update::restart();
     }
-    let prepared = || -> Result<PathBuf> {
+    let prepared = || -> Result<_> {
+        let data_lock = launcher::lock_data(false)?;
         let library = match library {
             Some(path) => path.to_path_buf(),
             None => payload::prepare(|status| splash.set_status(status), |fraction| splash.set_overall(fraction * PAYLOAD_SHARE))
@@ -62,10 +67,10 @@ fn launch(library: Option<&Path>, check_headset: bool) -> Result<()> {
         let library = library.canonicalize().with_context(|| format!("could not open {}", library.display()))?;
         splash.reserve_if_started(PAYLOAD_SHARE);
         checks::run(&splash, check_headset)?;
-        Ok(library)
+        Ok((library, data_lock))
     };
     match prepared() {
-        Ok(library) => window::run(library, splash),
+        Ok((library, _data_lock)) => window::run(library, splash),
         Err(error) => {
             splash.fail(&format!("{error:#}"));
             Err(error)
@@ -75,6 +80,13 @@ fn launch(library: Option<&Path>, check_headset: bool) -> Result<()> {
 
 fn main() -> Result<()> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    match args.as_slice() {
+        [] if launcher::available() && std::env::var_os("QUADRAHQ_VR_NO_SPLASH").is_none() => return launcher::run(),
+        [command] if command == "tui" => return launcher::run(),
+        [command] if command == "launcher-reinstall" => return launcher::reinstall(),
+        [command] if command == "launcher-clear-data" => return launcher::clear_data(),
+        _ => {}
+    }
     if let Some(at) = args.iter().position(|a| a == "--fps" || a.starts_with("--fps=")) {
         let value = match args[at].strip_prefix("--fps=") {
             Some(value) => value.to_string(),

@@ -55,6 +55,7 @@ pub enum InputEvent {
     MouseButton { x: f32, y: f32, pressed: bool, button: i32 },
     MouseWheel { x: f32, y: f32, delta: f32 },
     Key { pressed: bool, scancode: i32, keycode: i32, repeat: bool },
+    DismissVrSettingsMenu,
     Text(String),
     LaunchGame(String),
     ExperienceEnded(Option<i32>),
@@ -84,6 +85,10 @@ fn push(event: InputEvent) {
 
 pub fn run_on_ui_thread(task: fn() -> anyhow::Result<()>) {
     push(InputEvent::Task(task));
+}
+
+pub fn dismiss_vr_settings_menu() {
+    push(InputEvent::DismissVrSettingsMenu);
 }
 
 pub fn launch_game(payload: String) {

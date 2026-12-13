@@ -6,6 +6,8 @@ use anyhow::{Context, Result, bail};
 
 use crate::log;
 
+pub mod menu;
+
 const DEBUG_VR_FLAG_NAME: &str = "DebugEnableVREmulator";
 const STATE_SIZE: usize = 0x138;
 const STATE_OFFSET_IN_DEVICE: usize = 0x14;
@@ -37,6 +39,7 @@ struct Profile {
     flag_value: usize,
     flag_descriptor: usize,
     flag_name_slot_back: usize,
+    menu: menu::Profile,
 }
 
 const PROFILES: &[Profile] = &[Profile {
@@ -53,6 +56,13 @@ const PROFILES: &[Profile] = &[Profile {
     flag_value: 0x7061fd8,
     flag_descriptor: 0x6dac2a0,
     flag_name_slot_back: 0x10,
+    menu: menu::Profile {
+        set_rendering_slot: 0x7216230,
+        set_rendering: 0x4804762,
+        rendered_surface: 0x1a0,
+        set_capture_slot: 0x721e680,
+        set_capture: 0x47d9a84,
+    },
 }];
 
 #[derive(Clone, Copy, Debug, Default)]

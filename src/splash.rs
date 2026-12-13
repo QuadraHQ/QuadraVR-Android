@@ -112,13 +112,17 @@ fn logo_at(u: f32, v: f32, lit: f32) -> Cell {
 }
 
 fn render_logo(angle: f32) -> Vec<Vec<Cell>> {
+    render_logo_size(angle, LOGO_W, LOGO_H)
+}
+
+fn render_logo_size(angle: f32, width: usize, height: usize) -> Vec<Vec<Cell>> {
     let c = angle.cos();
     let lit = (0.35 + 0.65 * c.abs()) * (1.0 + 0.15 * angle.sin()).min(1.0);
-    let mut grid = vec![vec![Cell::Empty; LOGO_W]; LOGO_H];
+    let mut grid = vec![vec![Cell::Empty; width]; height];
     for (row, line) in grid.iter_mut().enumerate() {
-        let y = (row as f32 + 0.5 - LOGO_H as f32 / 2.0) / (LOGO_H as f32 / 2.0) * 1.38;
+        let y = (row as f32 + 0.5) / height as f32 * 2.76 - 1.38;
         for (col, cell) in line.iter_mut().enumerate() {
-            let x = (col as f32 + 0.5 - LOGO_W as f32 / 2.0) / (LOGO_W as f32 / 2.0) * 1.38;
+            let x = (col as f32 + 0.5) / width as f32 * 2.76 - 1.38;
             if c.abs() < 0.05 {
                 if x.abs() < 0.03 && y.abs() < 0.92 {
                     *cell = Cell::Edge;
@@ -129,6 +133,15 @@ fn render_logo(angle: f32) -> Vec<Vec<Cell>> {
         }
     }
     grid
+}
+
+pub fn logo(angle: f32, width: usize, height: usize, color: bool) -> Vec<Vec<(char, Option<[u8; 3]>)>> {
+    render_logo_size(angle, width, height).into_iter().map(|row| {
+        row.into_iter().map(|cell| {
+            let (ch, rgb) = cell_style(cell, color);
+            (ch, rgb.map(|Rgb(r, g, b)| [r, g, b]))
+        }).collect()
+    }).collect()
 }
 
 const WORDMARK_COLOR: Rgb = Rgb(0xff, 0xff, 0xff);
@@ -293,6 +306,7 @@ pub struct Splash {
     floor: Mutex<f32>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    launcher: bool,
 }
 
 impl Splash {
@@ -311,7 +325,11 @@ impl Splash {
             eprintln!("quadrahq-vr: {}", status.lock().unwrap());
             None
         };
-        Splash { status, error, progress, floor: Mutex::new(0.0), stop, thread }
+        let launcher = crate::launcher::is_child();
+        if launcher {
+            eprintln!("quadrahq-vr-progress 0");
+        }
+        Splash { status, error, progress, floor: Mutex::new(0.0), stop, thread, launcher }
     }
 
     pub fn set_status(&self, text: &str) {
@@ -329,7 +347,12 @@ impl Splash {
 
     pub fn set_overall(&self, value: f32) {
         let mut current = self.progress.lock().unwrap();
-        *current = Some(current.map_or(value, |shown| shown.max(value)));
+        let previous = *current;
+        let next = previous.map_or(value, |shown| shown.max(value));
+        *current = Some(next);
+        if self.launcher && previous.map(percent) != Some(percent(next)) {
+            eprintln!("quadrahq-vr-progress {}", percent(next));
+        }
     }
 
     pub fn reserve_if_started(&self, share: f32) {
@@ -358,7 +381,15 @@ impl Splash {
         }
     }
 
-    pub fn finish(self) {}
+    pub fn finish(self) {
+        if self.launcher {
+            crate::launcher::report_status("Roblox is running");
+        }
+    }
+}
+
+fn percent(fraction: f32) -> u8 {
+    (fraction.clamp(0.0, 1.0) * 100.0).round() as u8
 }
 
 impl Drop for Splash {

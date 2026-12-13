@@ -185,28 +185,37 @@ fn lock_installation(parent: &Path) -> Result<File> {
 }
 
 pub fn prepare(status: impl Fn(&str), progress: impl Fn(f32)) -> Result<PathBuf> {
+    prepare_managed(false, status, progress)
+}
+
+pub fn reinstall(status: impl Fn(&str), progress: impl Fn(f32)) -> Result<PathBuf> {
+    prepare_managed(true, status, progress)
+}
+
+fn prepare_managed(force: bool, status: impl Fn(&str), progress: impl Fn(f32)) -> Result<PathBuf> {
     let parent = device::data_dir().join("payloads");
     let agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(300)))
         .build()
         .new_agent();
-    prepare_in(&parent, |apk, directory, report| apk.download(&agent, directory, report), status, progress)
+    prepare_in(&parent, force, |apk, directory, report| apk.download(&agent, directory, report), status, progress)
 }
 
 fn prepare_in(
     parent: &Path,
+    force: bool,
     fetch: impl Fn(&Apk, &Path, &dyn Fn(f32)) -> Result<PathBuf>,
     status: impl Fn(&str),
     progress: impl Fn(f32),
 ) -> Result<PathBuf> {
     let destination = parent.join(VERSION);
     let library = destination.join("libroblox.so");
-    if is_installed(&destination) {
+    if !force && is_installed(&destination) {
         return Ok(library);
     }
     fs::create_dir_all(parent)?;
     let _lock = lock_installation(parent)?;
-    if is_installed(&destination) {
+    if !force && is_installed(&destination) {
         return Ok(library);
     }
     let staging = StagingDirectory::create(parent)
@@ -223,7 +232,7 @@ fn prepare_in(
         Ok(()) => true,
         Err(error) if error.kind() == io::ErrorKind::NotFound => false,
         Err(error) => {
-            return Err(error).context("moving the incomplete Roblox Android installation");
+            return Err(error).context("moving the existing Roblox Android installation");
         }
     };
     if let Err(error) = fs::rename(&extracted, &destination) {
@@ -246,6 +255,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn reinstall_downloads_a_replacement_before_touching_a_valid_installation() -> Result<()> {
+        let temporary = StagingDirectory::create(&std::env::temp_dir())?;
+        let destination = temporary.0.join(VERSION);
+        fs::create_dir_all(destination.join("assets/content"))?;
+        fs::create_dir_all(destination.join("assets/ExtraContent/places"))?;
+        fs::write(destination.join("assets/ExtraContent/places/Mobile.rbxl"), "")?;
+        fs::write(destination.join("libroblox.so"), "installed")?;
+        fs::write(destination.join("roblox_payload.json"), serde_json::json!({"version_name": VERSION}).to_string())?;
+        assert!(is_installed(&destination));
+
+        let result = prepare_in(&temporary.0, true, |_, _, _| bail!("download attempted"), |_| {}, |_| {});
+        assert!(format!("{:#}", result.unwrap_err()).contains("download attempted"));
+        assert!(is_installed(&destination));
+        assert_eq!(fs::read_to_string(destination.join("libroblox.so"))?, "installed");
+        Ok(())
+    }
+
+    #[test]
     fn a_failed_download_keeps_the_previous_installation_and_cleans_staging() -> Result<()> {
         let temporary = StagingDirectory::create(&std::env::temp_dir())?;
         let destination = temporary.0.join(VERSION);
@@ -254,6 +281,7 @@ mod tests {
 
         let result = prepare_in(
             &temporary.0,
+            false,
             |_, staging, _| {
                 fs::write(staging.join("incomplete.apk"), "partial download")?;
                 bail!("connection lost")

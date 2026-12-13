@@ -19,8 +19,18 @@ cargo +nightly install --locked --path .
 quadrahq-vr
 ```
 
-You can also run directly from the checkout with `cargo +nightly run --locked`.
-A launcher that ships the built binary can invoke `quadrahq-vr run`.
+You can also start the terminal launcher from the checkout with
+`cargo +nightly run --locked`. Select **Launch** to start Roblox. The launcher
+stays open with logs, CPU usage across threads, and resident memory. **Settings**
+saves the display mode and frame rate for the next launch. You can also change
+launcher transparency and select which FPS, CPU, and RAM figures appear in the
+headset overlay. The overlay and its background transparency can be toggled
+while VR is running. **Reinstall** replaces
+the managed APK payload after verification. **Clear Data** removes local Roblox
+app data after confirmation.
+
+Use `quadrahq-vr run` for direct launch from a script or another launcher. Use
+`quadrahq-vr tui` to open the terminal launcher explicitly.
 
 The first launch downloads about 153 MiB of APKs for Roblox Android 2.748.1527,
 checks their SHA-256 hashes, and installs the x86_64 libraries and assets.
