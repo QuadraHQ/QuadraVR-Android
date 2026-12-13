@@ -1,6 +1,6 @@
 [package]
 name = "quadrahq-vr"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 license = "MIT"
 
@@ -9,6 +9,7 @@ ab_glyph = "0.2.33"
 anyhow = "1.0.105"
 ash = { version = "0.38", default-features = false, features = ["std"] }
 libc = "0.2.191"
+libloading = "0.8.9"
 object = { version = "0.36", default-features = false, features = ["read_core", "elf", "std"] }
 openxr = { version = "0.23.0", default-features = false, features = ["loaded"] }
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }

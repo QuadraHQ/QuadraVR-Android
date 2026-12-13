@@ -7,14 +7,13 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Paragraph, Wrap};
 
-use super::{JobKind, Launcher, Page};
+use super::{ACTIONS, JobKind, Launcher, Page, on_off};
 
 const ACCENT: Color = Color::Magenta;
 const SUCCESS: Color = Color::Green;
 const ERROR: Color = Color::Red;
 const MENU_BACKGROUND: Color = Color::Rgb(24, 21, 34);
 const MUTED: Style = Style::new().add_modifier(Modifier::DIM);
-const ACTIONS: [&str; 5] = ["launch", "settings", "reinstall", "clear data", "quit"];
 
 #[derive(Clone, Copy)]
 struct Theme(bool);
@@ -64,7 +63,19 @@ pub fn draw(frame: &mut Frame<'_>, app: &Launcher, elapsed: Duration, color: boo
     sidebar_view(frame, sidebar, app, theme);
     match app.page {
         Page::Home => runtime_view(frame, center, app, elapsed, theme),
-        Page::Settings(row) => settings_view(frame, center, app, row, theme),
+        Page::Settings(row) => settings_view(
+            frame,
+            center,
+            "settings",
+            row,
+            theme,
+            [
+                ("mode", app.settings.mode()),
+                ("frame rate", app.settings.fps()),
+                ("menu transparent", on_off(app.settings.menu_transparent)),
+            ],
+        ),
+        Page::Overlay(row) => settings_view(frame, center, "overlay", row, theme, app.settings.overlay.rows()),
         Page::Confirm(kind) => confirm_view(frame, center, kind, theme),
     }
     logs_view(frame, logs, app, theme);
@@ -72,7 +83,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &Launcher, elapsed: Duration, color: boo
     let hint = match app.page {
         Page::Home if app.job.is_some() => " ↑↓ select  enter open  pgup/pgdn logs  end follow",
         Page::Home => " ↑↓ select  enter open  pgup/pgdn logs  q quit",
-        Page::Settings(_) => " ↑↓ select  ←→ change  esc back",
+        Page::Settings(_) | Page::Overlay(_) => " ↑↓ select  ←→ change  esc back",
         Page::Confirm(_) => " y confirm  n or esc cancel",
     };
     frame.render_widget(Paragraph::new(hint).style(MUTED), footer);
@@ -83,7 +94,7 @@ fn sidebar_view(frame: &mut Frame<'_>, area: Rect, app: &Launcher, theme: Theme)
         .iter()
         .enumerate()
         .map(|(index, label)| {
-            let disabled = app.job.is_some() && matches!(index, 0 | 2 | 3 | 4);
+            let disabled = app.job.is_some() && matches!(index, 0 | 3 | 4 | 5);
             let marker = if app.selected == index { " › " } else { "   " };
             let style = if disabled {
                 MUTED
@@ -168,30 +179,26 @@ fn runtime_view(frame: &mut Frame<'_>, area: Rect, app: &Launcher, elapsed: Dura
     }
 }
 
-fn settings_view(frame: &mut Frame<'_>, area: Rect, app: &Launcher, row: usize, theme: Theme) {
-    let panel = panel("settings");
+fn settings_view(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    title: &str,
+    row: usize,
+    theme: Theme,
+    fields: impl IntoIterator<Item = (&'static str, &'static str)>,
+) {
+    let panel = panel(title);
     let inner = panel.inner(area);
     frame.render_widget(panel, area);
-    let on_off = |enabled| if enabled { "on" } else { "off" };
-    let overlay = app.settings.overlay;
-    let fields = [
-        ("mode", app.settings.mode()),
-        ("frame rate", app.settings.fps()),
-        ("vr overlay", on_off(overlay.enabled)),
-        ("vr transparent", on_off(overlay.transparent)),
-        ("show fps", on_off(overlay.fps)),
-        ("show cpu", on_off(overlay.cpu)),
-        ("show ram", on_off(overlay.ram)),
-        ("menu transparent", on_off(app.settings.menu_transparent)),
-    ];
     let start = (row + 1).saturating_sub(inner.height as usize);
     let rows = fields
         .into_iter()
         .enumerate()
         .skip(start)
         .map(|(index, (label, value))| {
+            let width = 16.min((inner.width as usize).saturating_sub(value.len() + 3)).max(label.len());
             Line::styled(
-                format!("{} {label:<16} {value}", if row == index { '›' } else { ' ' }),
+                format!("{} {label:<width$} {value}", if row == index { '›' } else { ' ' }),
                 if row == index { theme.selected() } else { Style::default() },
             )
         })
@@ -251,6 +258,8 @@ mod tests {
         for page in [
             Page::Home,
             Page::Settings(0),
+            Page::Overlay(0),
+            Page::Overlay(super::super::OverlaySettings::ROWS - 1),
             Page::Confirm(JobKind::ClearData),
             Page::Confirm(JobKind::Reinstall),
         ] {

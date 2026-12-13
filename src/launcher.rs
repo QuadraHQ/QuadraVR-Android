@@ -1,5 +1,8 @@
+mod overlay;
 mod process;
 mod view;
+
+pub use overlay::OverlaySettings;
 
 use std::collections::VecDeque;
 use std::fs::{self, File, OpenOptions};
@@ -20,27 +23,14 @@ use crate::{device, splash::Splash};
 const CHILD_ENV: &str = "QUADRAHQ_VR_LAUNCHER_CHILD";
 const MAX_LOG_LINES: usize = 500;
 const FPS: &[&str] = &["display", "60", "72", "90", "120", "unlimited"];
-const SETTINGS_ROWS: usize = 8;
+const ACTIONS: [&str; 6] = ["launch", "settings", "overlay", "reinstall", "clear data", "quit"];
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct OverlaySettings {
-    pub enabled: bool,
-    pub transparent: bool,
-    pub fps: bool,
-    pub cpu: bool,
-    pub ram: bool,
+fn cycle(index: usize, count: usize, backwards: bool) -> usize {
+    (index + if backwards { count - 1 } else { 1 }) % count
 }
 
-impl Default for OverlaySettings {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            transparent: true,
-            fps: true,
-            cpu: true,
-            ram: true,
-        }
-    }
+fn on_off(enabled: bool) -> &'static str {
+    if enabled { "on" } else { "off" }
 }
 
 pub fn overlay_settings() -> Option<OverlaySettings> {
@@ -187,13 +177,7 @@ impl Settings {
                 .iter()
                 .position(|&fps| Some(fps) == settings["fps"].as_str())
                 .unwrap_or_default(),
-            overlay: OverlaySettings {
-                enabled: overlay["enabled"].as_bool().unwrap_or(true),
-                transparent: overlay["transparent"].as_bool().unwrap_or(true),
-                fps: overlay["fps"].as_bool().unwrap_or(true),
-                cpu: overlay["cpu"].as_bool().unwrap_or(true),
-                ram: overlay["ram"].as_bool().unwrap_or(true),
-            },
+            overlay: OverlaySettings::load(overlay),
             menu_transparent: settings["menu_transparent"].as_bool().unwrap_or(true),
         })
     }
@@ -206,13 +190,7 @@ impl Settings {
             "flat": self.flat,
             "fps": self.fps(),
             "menu_transparent": self.menu_transparent,
-            "vr_overlay": {
-                "enabled": self.overlay.enabled,
-                "transparent": self.overlay.transparent,
-                "fps": self.overlay.fps,
-                "cpu": self.overlay.cpu,
-                "ram": self.overlay.ram,
-            },
+            "vr_overlay": self.overlay.save(),
         });
         let result = fs::write(&temporary, value.to_string()).and_then(|()| fs::rename(&temporary, &path));
         if result.is_err() {
@@ -233,6 +211,7 @@ impl Settings {
 enum Page {
     Home,
     Settings(usize),
+    Overlay(usize),
     Confirm(JobKind),
 }
 
@@ -345,6 +324,7 @@ impl Launcher {
 
     fn key(&mut self, event: KeyEvent) -> bool {
         let code = event.code;
+        let overlay = matches!(self.page, Page::Overlay(_));
         match &mut self.page {
             Page::Confirm(kind) => match code {
                 KeyCode::Char('y' | 'Y') => {
@@ -354,47 +334,50 @@ impl Launcher {
                 KeyCode::Esc | KeyCode::Enter | KeyCode::Char('n' | 'N') => self.page = Page::Home,
                 _ => {}
             },
-            Page::Settings(row) => match code {
-                KeyCode::Esc | KeyCode::Char('q') => self.page = Page::Home,
-                KeyCode::Down | KeyCode::Char('j') => *row = (*row + 1) % SETTINGS_ROWS,
-                KeyCode::Up | KeyCode::Char('k') => *row = (*row + SETTINGS_ROWS - 1) % SETTINGS_ROWS,
-                KeyCode::Left | KeyCode::Right | KeyCode::Enter | KeyCode::Char(' ') => {
-                    let mut settings = self.settings;
-                    match *row {
-                        0 => settings.flat = !settings.flat,
-                        1 => {
-                            let step = if code == KeyCode::Left { FPS.len() - 1 } else { 1 };
-                            settings.fps_index = (settings.fps_index + step) % FPS.len();
+            Page::Settings(row) | Page::Overlay(row) => {
+                let count = if overlay { OverlaySettings::ROWS } else { 3 };
+                match code {
+                    KeyCode::Esc | KeyCode::Char('q') => self.page = Page::Home,
+                    KeyCode::Down | KeyCode::Char('j') => *row = cycle(*row, count, false),
+                    KeyCode::Up | KeyCode::Char('k') => *row = cycle(*row, count, true),
+                    KeyCode::Home => *row = 0,
+                    KeyCode::End => *row = count - 1,
+                    KeyCode::Left | KeyCode::Right | KeyCode::Enter | KeyCode::Char(' ') => {
+                        let mut settings = self.settings;
+                        let backwards = code == KeyCode::Left;
+                        if overlay {
+                            settings.overlay.change(*row, backwards);
+                        } else {
+                            match *row {
+                                0 => settings.flat = !settings.flat,
+                                1 => settings.fps_index = cycle(settings.fps_index, FPS.len(), backwards),
+                                2 => settings.menu_transparent = !settings.menu_transparent,
+                                _ => unreachable!(),
+                            }
                         }
-                        2 => settings.overlay.enabled = !settings.overlay.enabled,
-                        3 => settings.overlay.transparent = !settings.overlay.transparent,
-                        4 => settings.overlay.fps = !settings.overlay.fps,
-                        5 => settings.overlay.cpu = !settings.overlay.cpu,
-                        6 => settings.overlay.ram = !settings.overlay.ram,
-                        7 => settings.menu_transparent = !settings.menu_transparent,
-                        _ => unreachable!(),
+                        match settings.save() {
+                            Ok(()) => self.settings = settings,
+                            Err(error) => self.failure(format!("{error:#}")),
+                        }
                     }
-                    match settings.save() {
-                        Ok(()) => self.settings = settings,
-                        Err(error) => self.failure(format!("{error:#}")),
-                    }
+                    _ => {}
                 }
-                _ => {}
-            },
+            }
             Page::Home => match code {
                 KeyCode::Char('q') => return self.can_quit(),
                 KeyCode::Char('c') if event.modifiers.contains(KeyModifiers::CONTROL) => return self.can_quit(),
-                KeyCode::Up | KeyCode::Char('k') => self.selected = (self.selected + 4) % 5,
-                KeyCode::Down | KeyCode::Char('j') => self.selected = (self.selected + 1) % 5,
+                KeyCode::Up | KeyCode::Char('k') => self.selected = cycle(self.selected, ACTIONS.len(), true),
+                KeyCode::Down | KeyCode::Char('j') => self.selected = cycle(self.selected, ACTIONS.len(), false),
                 KeyCode::PageUp => self.scroll = (self.scroll + 5).min(self.logs.len().saturating_sub(1)),
                 KeyCode::PageDown => self.scroll = self.scroll.saturating_sub(5),
                 KeyCode::End => self.scroll = 0,
                 KeyCode::Enter => match self.selected {
                     1 => self.page = Page::Settings(0),
-                    4 => return self.can_quit(),
+                    2 => self.page = Page::Overlay(0),
+                    5 => return self.can_quit(),
                     0 if self.job.is_none() => self.start(JobKind::Roblox),
-                    2 if self.job.is_none() => self.page = Page::Confirm(JobKind::Reinstall),
-                    3 if self.job.is_none() => self.page = Page::Confirm(JobKind::ClearData),
+                    3 if self.job.is_none() => self.page = Page::Confirm(JobKind::Reinstall),
+                    4 if self.job.is_none() => self.page = Page::Confirm(JobKind::ClearData),
                     _ => {}
                 },
                 _ => {}

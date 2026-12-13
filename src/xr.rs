@@ -128,7 +128,9 @@ struct Swapchain {
 
 struct BegunFrame {
     display_time: xr::Time,
+    display_period: xr::Duration,
     views: Vec<xr::View>,
+    head_pose: xr::Posef,
     should_render: bool,
 }
 
@@ -244,7 +246,7 @@ unsafe fn start_session(runtime: &Runtime, gipa: usize, instance: vk::Instance, 
         swapchains: None,
         overlay: runtime.instance.system_properties(runtime.system).ok()
             .filter(|properties| properties.graphics_properties.max_layer_count >= 2)
-            .map(|_| overlay::Overlay::new()),
+            .map(|_| overlay::Overlay::new(overlay::GpuSensors::for_vulkan_device(&loaded_instance, physical))),
         running: false,
         frame: None,
         events: xr::EventDataBuffer::new(),
@@ -384,8 +386,8 @@ fn pose_parts(pose: &xr::Posef) -> ([f32; 3], [f32; 4]) {
     ([pose.position.x, pose.position.y, pose.position.z], [pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w])
 }
 
-fn rotate_inverse(q: [f32; 4], v: [f32; 3]) -> [f32; 3] {
-    let (x, y, z, w) = (-q[0], -q[1], -q[2], q[3]);
+fn rotate(q: [f32; 4], v: [f32; 3]) -> [f32; 3] {
+    let [x, y, z, w] = q;
     let t = [2.0 * (y * v[2] - z * v[1]), 2.0 * (z * v[0] - x * v[2]), 2.0 * (x * v[1] - y * v[0])];
     [v[0] + w * t[0] + (y * t[2] - z * t[1]), v[1] + w * t[1] + (z * t[0] - x * t[2]), v[2] + w * t[2] + (x * t[1] - y * t[0])]
 }
@@ -405,6 +407,9 @@ impl Session {
                         let _ = self.session.end();
                         self.running = false;
                         self.frame = None;
+                        if let Some(overlay) = self.overlay.as_mut() {
+                            overlay.pause();
+                        }
                     }
                     xr::SessionState::EXITING | xr::SessionState::LOSS_PENDING => {
                         self.running = false;
@@ -507,6 +512,9 @@ impl Session {
             Some(([(left, left_extent, left_layout), (right, right_extent, right_layout)], format))
         });
         let Some((eyes, eye_format)) = eye_pair.filter(|_| frame.should_render && frame.views.len() >= 2) else {
+            if let Some(overlay) = self.overlay.as_mut() {
+                overlay.pause();
+            }
             self.stream.end(frame.display_time, xr::EnvironmentBlendMode::OPAQUE, &[])?;
             return Ok(());
         };
@@ -518,7 +526,10 @@ impl Session {
             swapchain.handle.wait_image(xr::Duration::INFINITE)?;
             *target = swapchain.images[index as usize];
         }
-        let upload = match self.overlay.as_mut().map(|overlay| overlay.prepare(&self.session, self.vulkan_device)) {
+        let upload = match self.overlay.as_mut().map(|overlay| overlay.prepare(&self.session, self.vulkan_device, frame.head_pose, overlay::FrameInfo {
+            display_period: frame.display_period,
+            eye_size,
+        })) {
             Some(Ok(upload)) => upload,
             Some(Err(error)) => {
                 log!("xr: performance overlay disabled ({error:#})");
@@ -547,7 +558,7 @@ impl Session {
                 .sub_image(xr::SwapchainSubImage::new().swapchain(&swapchains[eye].handle).image_rect(rect).image_array_index(0))
         });
         let layer = xr::CompositionLayerProjection::new().space(&self.world).views(&projection_views);
-        let overlay_layer = self.overlay.as_ref().and_then(|overlay| overlay.layer(&self.head, &frame.views));
+        let overlay_layer = self.overlay.as_ref().and_then(|overlay| overlay.layer(&self.world));
         if let Some(overlay_layer) = overlay_layer {
             self.stream.end(frame.display_time, xr::EnvironmentBlendMode::OPAQUE, &[&layer, &overlay_layer])?;
         } else {
@@ -567,6 +578,7 @@ impl Session {
         let tracked = head.location_flags.contains(xr::SpaceLocationFlags::ORIENTATION_VALID | xr::SpaceLocationFlags::POSITION_VALID);
         if tracked && views.len() >= 2 {
             let (head_position, head_orientation) = pose_parts(&head.pose);
+            let [x, y, z, w] = head_orientation;
             let controllers = self.controls.as_mut().map(|c| c.sample(&self.session, &self.world, state.predicted_display_time));
             let floor = self.floor.as_ref().and_then(|stage| stage.locate(&self.world, state.predicted_display_time).ok()).filter(|l| {
                 l.location_flags.contains(xr::SpaceLocationFlags::POSITION_VALID | xr::SpaceLocationFlags::ORIENTATION_VALID)
@@ -579,7 +591,7 @@ impl Session {
             for eye in 0..2 {
                 let (eye_position, _) = pose_parts(&views[eye].pose);
                 let relative = [eye_position[0] - head_position[0], eye_position[1] - head_position[1], eye_position[2] - head_position[2]];
-                pose.eye_offsets[eye] = rotate_inverse(head_orientation, relative);
+                pose.eye_offsets[eye] = rotate([-x, -y, -z, w], relative);
                 let fov = views[eye].fov;
                 pose.eye_fov[eye] = [fov.angle_left, fov.angle_right, fov.angle_up, fov.angle_down];
             }
@@ -588,7 +600,13 @@ impl Session {
             // Tracking was lost (system menu, headset off): release held inputs so none stay latched.
             pose.controllers = None;
         }
-        self.frame = Some(BegunFrame { display_time: state.predicted_display_time, views, should_render: state.should_render && tracked });
+        self.frame = Some(BegunFrame {
+            display_time: state.predicted_display_time,
+            display_period: state.predicted_display_period,
+            views,
+            head_pose: head.pose,
+            should_render: state.should_render && tracked,
+        });
         Ok(())
     }
 }

@@ -22,12 +22,27 @@ quadrahq-vr
 You can also start the terminal launcher from the checkout with
 `cargo +nightly run --locked`. Select **Launch** to start Roblox. The launcher
 stays open with logs, CPU usage across threads, and resident memory. **Settings**
-saves the display mode and frame rate for the next launch. You can also change
-launcher transparency and select which FPS, CPU, and RAM figures appear in the
-headset overlay. The overlay and its background transparency can be toggled
-while VR is running. **Reinstall** replaces
-the managed APK payload after verification. **Clear Data** removes local Roblox
-app data after confirmation.
+saves the display mode and frame rate for the next launch. It also controls
+launcher transparency.
+
+Open **Overlay** in the sidebar to choose which stats appear in the headset.
+You can show fps, average and p99 frame time, process CPU and RAM, GPU load,
+VRAM, GPU temperature, headset refresh, and per-eye resolution. The fps and
+frame time graphs can show the last 10, 30, or 60 seconds. P99 frame time
+summarizes the last five seconds of frame intervals.
+
+GPU stats use NVIDIA NVML or AMD's driver counters when available. Intel i915,
+Intel Xe, and other drivers that expose Linux DRM client counters can show
+process GPU load and estimated resident process VRAM. GPU temperature requires
+a driver sensor. Integrated GPUs that only use shared system memory have no
+dedicated VRAM reading.
+
+Overlay settings apply while VR is running. Look down to fade in the pinned
+panel, or use **visibility** to keep it in view. You can also adjust the look
+angle, horizontal position, size, background transparency, and Quadra logo.
+
+**Reinstall** replaces the managed APK payload after verification. **Clear Data**
+removes local Roblox app data after confirmation.
 
 Use `quadrahq-vr run` for direct launch from a script or another launcher. Use
 `quadrahq-vr tui` to open the terminal launcher explicitly.

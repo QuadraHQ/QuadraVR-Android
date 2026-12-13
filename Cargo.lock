@@ -1641,12 +1641,13 @@ dependencies = [
 
 [[package]]
 name = "quadrahq-vr"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "ab_glyph",
  "anyhow",
  "ash",
  "libc",
+ "libloading 0.8.9",
  "object",
  "openxr",
  "ratatui",
