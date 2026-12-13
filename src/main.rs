@@ -24,7 +24,7 @@ mod window;
 mod xr;
 mod xr_controls;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
@@ -40,9 +40,12 @@ const USAGE: &str = "Usage:
   quadrahq-vr inspect <lib.so>      list a library's imports and JNI entry points
   quadrahq-vr update [--check]      install the latest release (--check only reports it)
   quadrahq-vr splash [seconds]      show the loading screen (default 10 s)
+  quadrahq-vr splash --error <text> preview the failure screen
   quadrahq-vr splash --frames <n>   print n still frames of one turn, no color
   quadrahq-vr --help               show this help
   quadrahq-vr --version            show the runtime version";
+
+const PAYLOAD_SHARE: f32 = 0.5;
 
 fn launch(library: Option<&Path>, check_headset: bool) -> Result<()> {
     let splash = Splash::start("checking the Roblox Android installation");
@@ -50,13 +53,24 @@ fn launch(library: Option<&Path>, check_headset: bool) -> Result<()> {
         drop(splash);
         return update::restart();
     }
-    let library = match library {
-        Some(path) => path.to_path_buf(),
-        None => payload::prepare(|status| splash.set_status(status)).context("could not prepare Roblox Android")?,
+    let prepared = || -> Result<PathBuf> {
+        let library = match library {
+            Some(path) => path.to_path_buf(),
+            None => payload::prepare(|status| splash.set_status(status), |fraction| splash.set_overall(fraction * PAYLOAD_SHARE))
+                .context("could not prepare Roblox Android")?,
+        };
+        let library = library.canonicalize().with_context(|| format!("could not open {}", library.display()))?;
+        splash.reserve_if_started(PAYLOAD_SHARE);
+        checks::run(&splash, check_headset)?;
+        Ok(library)
     };
-    let library = library.canonicalize().with_context(|| format!("could not open {}", library.display()))?;
-    checks::run(&splash, check_headset)?;
-    window::run(library, splash)
+    match prepared() {
+        Ok(library) => window::run(library, splash),
+        Err(error) => {
+            splash.fail(&format!("{error:#}"));
+            Err(error)
+        }
+    }
 }
 
 fn main() -> Result<()> {
@@ -104,12 +118,22 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
+        ["splash", "--error", message] => {
+            let splash = Splash::start("checking memory and disk space");
+            std::thread::sleep(Duration::from_secs(2));
+            splash.fail(message);
+            Ok(())
+        }
         ["splash", rest @ ..] => {
             let secs: f32 = rest.first().map(|s| s.parse()).transpose()?.unwrap_or(10.0);
             let splash = Splash::start("loading libroblox.so");
-            std::thread::sleep(Duration::from_secs_f32(secs / 2.0));
-            splash.set_status("starting the Roblox engine");
-            std::thread::sleep(Duration::from_secs_f32(secs / 2.0));
+            for step in 0..=50 {
+                splash.set_progress(step as f32 / 50.0);
+                if step == 25 {
+                    splash.set_status("starting the Roblox engine");
+                }
+                std::thread::sleep(Duration::from_secs_f32(secs / 50.0));
+            }
             splash.finish();
             Ok(())
         }

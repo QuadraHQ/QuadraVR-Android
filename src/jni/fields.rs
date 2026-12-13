@@ -26,9 +26,9 @@ pub fn write(target: Handle, field: Handle, value: Value) {
     let Some(member) = with_heap(|h| h.member_info(field)) else { return };
     with_heap(|h| {
         if member.is_static {
-            h.statics.insert((member.class, member.name), value);
+            h.statics.insert((member.class.clone(), member.name.clone()), value);
         } else if let Some(object) = h.get_mut(target) {
-            object.fields.insert(member.name, value);
+            object.fields.insert(member.name.clone(), value);
         }
     });
 }

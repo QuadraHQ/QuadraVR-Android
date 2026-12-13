@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::ffi::CString;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use super::signature::JavaType;
 
@@ -170,7 +170,7 @@ pub struct Member {
 pub struct Heap {
     objects: Vec<Object>,
     classes: HashMap<String, Handle>,
-    members: Vec<Member>,
+    members: Vec<Arc<Member>>,
     member_ids: HashMap<(String, String, String, bool), Handle>,
     pub statics: HashMap<(String, String), Value>,
     pub pending_exception: Option<Handle>,
@@ -237,13 +237,13 @@ impl Heap {
         if let Some(&id) = self.member_ids.get(&key) {
             return id;
         }
-        self.members.push(member);
+        self.members.push(Arc::new(member));
         let id = MEMBER_BASE + self.members.len() * STRIDE;
         self.member_ids.insert(key, id);
         id
     }
 
-    pub fn member_info(&self, id: Handle) -> Option<Member> {
+    pub fn member_info(&self, id: Handle) -> Option<Arc<Member>> {
         let index = id.checked_sub(MEMBER_BASE + STRIDE)? / STRIDE;
         self.members.get(index).cloned()
     }

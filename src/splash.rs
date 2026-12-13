@@ -178,7 +178,52 @@ fn cell_style(cell: Cell, color: bool) -> (char, Option<Rgb>) {
     }
 }
 
+const ERROR_RED: &str = "\x1b[1;38;2;255;85;85m";
+const EXIT_HINT: &str = "press Enter to close";
+
+fn wrap(text: &str, width: usize) -> Vec<String> {
+    let width = width.saturating_sub(4).max(20);
+    let mut lines = Vec::new();
+    for paragraph in text.lines() {
+        let mut line = String::new();
+        for word in paragraph.split_whitespace() {
+            if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > width {
+                lines.push(std::mem::take(&mut line));
+            }
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            line.push_str(word);
+        }
+        lines.push(line);
+    }
+    lines
+}
+
+const BAR_WIDTH: usize = 40;
+
+fn progress_bar(fraction: f32, width: usize, color: bool) -> (String, usize) {
+    let fraction = fraction.clamp(0.0, 1.0);
+    let bar = width.saturating_sub(8).clamp(10, BAR_WIDTH);
+    let filled = (fraction * bar as f32).round() as usize;
+    let percent = format!(" {:>3.0}%", fraction * 100.0);
+    if !color {
+        return (format!("[{}{}]{percent}", "#".repeat(filled), "-".repeat(bar - filled)), bar + 2 + percent.len());
+    }
+    let mut text = String::new();
+    for i in 0..filled {
+        let Rgb(r, g, b) = TOP.lerp(BOTTOM, i as f32 / bar as f32);
+        text.push_str(&format!("\x1b[38;2;{r};{g};{b}m█"));
+    }
+    text.push_str(&format!("\x1b[2m{}\x1b[0m{percent}", "░".repeat(bar - filled)));
+    (text, bar + percent.len())
+}
+
 pub fn frame(angle: f32, status: &str, width: usize, color: bool) -> Vec<String> {
+    frame_with_error(angle, status, None, None, width, color)
+}
+
+pub fn frame_with_error(angle: f32, status: &str, progress: Option<f32>, error: Option<&str>, width: usize, color: bool) -> Vec<String> {
     let center = |text: &str, visible: usize| {
         let pad = width.saturating_sub(visible) / 2;
         format!("{}{text}", " ".repeat(pad))
@@ -203,6 +248,21 @@ pub fn frame(angle: f32, status: &str, width: usize, color: bool) -> Vec<String>
     lines.push(String::new());
     let st = if color { format!("\x1b[2m{status}\x1b[0m") } else { status.to_string() };
     lines.push(center(&st, status.chars().count()));
+    if let (Some(fraction), None) = (progress, error) {
+        let (bar, visible) = progress_bar(fraction, width, color);
+        lines.push(center(&bar, visible));
+    }
+    if let Some(error) = error {
+        lines.push(String::new());
+        for line in wrap(error, width) {
+            let visible = line.chars().count();
+            let line = if color { format!("{ERROR_RED}{line}\x1b[0m") } else { line };
+            lines.push(center(&line, visible));
+        }
+        lines.push(String::new());
+        let hint = if color { format!("\x1b[2m{EXIT_HINT}\x1b[0m") } else { EXIT_HINT.to_string() };
+        lines.push(center(&hint, EXIT_HINT.len()));
+    }
     lines
 }
 
@@ -228,6 +288,9 @@ extern "C" fn restore_and_exit(_: libc::c_int) {
 
 pub struct Splash {
     status: Arc<Mutex<String>>,
+    error: Arc<Mutex<Option<String>>>,
+    progress: Arc<Mutex<Option<f32>>>,
+    floor: Mutex<f32>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -236,17 +299,19 @@ impl Splash {
     pub fn start(status: &str) -> Splash {
         crate::loading_screen::set_status(status);
         let status = Arc::new(Mutex::new(status.to_string()));
+        let error = Arc::new(Mutex::new(None));
+        let progress = Arc::new(Mutex::new(None));
         let stop = Arc::new(AtomicBool::new(false));
         let animated = std::io::stderr().is_terminal() && std::env::var_os("QUADRAHQ_VR_NO_SPLASH").is_none();
         let thread = if animated {
             crate::log::ECHO.store(false, Ordering::Relaxed);
-            let (status, stop) = (status.clone(), stop.clone());
-            Some(std::thread::spawn(move || animate(&status, &stop)))
+            let (status, error, progress, stop) = (status.clone(), error.clone(), progress.clone(), stop.clone());
+            Some(std::thread::spawn(move || animate(&status, &error, &progress, &stop)))
         } else {
             eprintln!("quadrahq-vr: {}", status.lock().unwrap());
             None
         };
-        Splash { status, stop, thread }
+        Splash { status, error, progress, floor: Mutex::new(0.0), stop, thread }
     }
 
     pub fn set_status(&self, text: &str) {
@@ -257,9 +322,39 @@ impl Splash {
         }
     }
 
+    pub fn set_progress(&self, fraction: f32) {
+        let floor = *self.floor.lock().unwrap();
+        self.set_overall(floor + fraction.clamp(0.0, 1.0) * (1.0 - floor));
+    }
+
+    pub fn set_overall(&self, value: f32) {
+        let mut current = self.progress.lock().unwrap();
+        *current = Some(current.map_or(value, |shown| shown.max(value)));
+    }
+
+    pub fn reserve_if_started(&self, share: f32) {
+        if self.progress.lock().unwrap().is_some() {
+            *self.floor.lock().unwrap() = share;
+            self.set_overall(share);
+        }
+    }
+
     pub fn hold(&self, duration: Duration) {
         if self.thread.is_some() {
             std::thread::sleep(duration);
+        }
+    }
+
+    pub fn fail(&self, message: &str) {
+        crate::loading_screen::set_status(message);
+        if self.thread.is_none() {
+            return;
+        }
+        *self.error.lock().unwrap() = Some(message.to_string());
+        if std::io::stdin().is_terminal() {
+            let _ = std::io::stdin().read_line(&mut String::new());
+        } else {
+            std::thread::sleep(Duration::from_secs(8));
         }
     }
 
@@ -276,7 +371,7 @@ impl Drop for Splash {
     }
 }
 
-fn animate(status: &Mutex<String>, stop: &AtomicBool) {
+fn animate(status: &Mutex<String>, error: &Mutex<Option<String>>, progress: &Mutex<Option<f32>>, stop: &AtomicBool) {
     let color = std::env::var_os("NO_COLOR").is_none();
     unsafe {
         libc::signal(libc::SIGINT, restore_and_exit as *const () as libc::sighandler_t);
@@ -285,11 +380,17 @@ fn animate(status: &Mutex<String>, stop: &AtomicBool) {
     let mut err = std::io::stderr().lock();
     let _ = write!(err, "{ENTER}");
     let start = Instant::now();
+    let mut rest: Option<f32> = None;
     while !stop.load(Ordering::Relaxed) {
-        let angle = start.elapsed().as_secs_f32() / SECONDS_PER_TURN * 2.0 * PI;
+        let spun = start.elapsed().as_secs_f32() / SECONDS_PER_TURN * 2.0 * PI;
+        let failure = error.lock().unwrap().clone();
+        let angle = match failure {
+            Some(_) => spun.min(*rest.get_or_insert((spun / (2.0 * PI)).ceil() * 2.0 * PI)),
+            None => spun,
+        };
         let (width, height) = terminal_size();
         let text = status.lock().unwrap().clone();
-        let lines = frame(angle, &text, width, color);
+        let lines = frame_with_error(angle, &text, *progress.lock().unwrap(), failure.as_deref(), width, color);
         let top = height.saturating_sub(lines.len()) / 2;
         let mut buf = String::from("\x1b[H");
         buf.push_str(&"\x1b[2K\n".repeat(top));
@@ -308,5 +409,33 @@ fn animate(status: &Mutex<String>, stop: &AtomicBool) {
     unsafe {
         libc::signal(libc::SIGINT, libc::SIG_DFL);
         libc::signal(libc::SIGTERM, libc::SIG_DFL);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_bar_fills_in_proportion() {
+        let (bar, visible) = progress_bar(0.5, 80, false);
+        assert_eq!(bar.chars().count(), visible);
+        assert_eq!(bar.matches('#').count(), BAR_WIDTH / 2);
+        assert!(bar.ends_with(" 50%"));
+    }
+
+    #[test]
+    fn bar_is_clamped_and_shrinks_on_narrow_terminals() {
+        assert!(progress_bar(2.0, 80, false).0.ends_with("100%"));
+        assert_eq!(progress_bar(-1.0, 80, false).0.matches('#').count(), 0);
+        assert_eq!(progress_bar(0.5, 20, false).1, 12 + 2 + 5);
+    }
+
+    #[test]
+    fn frame_shows_the_bar_below_the_status_and_hides_it_on_error() {
+        let with = frame_with_error(0.0, "working", Some(0.25), None, 80, false);
+        assert!(with.last().unwrap().contains("25%"));
+        let failed = frame_with_error(0.0, "working", Some(0.25), Some("boom"), 80, false);
+        assert!(!failed.iter().any(|line| line.contains('%')));
     }
 }
