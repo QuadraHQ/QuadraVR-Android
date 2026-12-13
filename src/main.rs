@@ -46,7 +46,7 @@ const USAGE: &str = "Usage:
 
 fn launch(library: Option<&Path>, check_headset: bool) -> Result<()> {
     let splash = Splash::start("checking the Roblox Android installation");
-    if library.is_none() && std::env::var_os(DETACHED).is_none() && update::at_launch(&splash) {
+    if library.is_none() && update::at_launch(&splash) {
         drop(splash);
         return update::restart();
     }
