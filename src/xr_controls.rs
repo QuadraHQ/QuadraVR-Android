@@ -171,6 +171,8 @@ impl Controls {
     pub fn sample(&mut self, session: &xr::Session<xr::Vulkan>, world: &xr::Space, time: xr::Time) -> Snapshot {
         let mut snapshot = Snapshot { connected: false, hands: [None; 2], channels: self.channels };
         if session.sync_actions(&[(&self.set).into()]).is_err() {
+            self.channels = [0.0; CHANNELS];
+            snapshot.channels = self.channels;
             return snapshot;
         }
         snapshot.connected = true;
@@ -187,9 +189,8 @@ impl Controls {
                     }
                 }),
             };
-            if let Some(value) = value {
-                self.channels[input.slot] = value;
-            }
+            // An inactive action (runtime menu has focus, controller asleep) must read as released, or a button held when the menu opened stays stuck.
+            self.channels[input.slot] = value.unwrap_or(0.0);
         }
         snapshot.channels = self.channels;
         for hand in 0..2 {

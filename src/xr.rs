@@ -548,6 +548,9 @@ impl Session {
                 pose.eye_fov[eye] = [fov.angle_left, fov.angle_right, fov.angle_up, fov.angle_down];
             }
             *PUBLISHED.lock().unwrap_or_else(|e| e.into_inner()) = Some(pose);
+        } else if let Some(pose) = PUBLISHED.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            // Tracking was lost (system menu, headset off): release held inputs so none stay latched.
+            pose.controllers = None;
         }
         self.frame = Some(BegunFrame { display_time: state.predicted_display_time, views, should_render: state.should_render && tracked });
         Ok(())
