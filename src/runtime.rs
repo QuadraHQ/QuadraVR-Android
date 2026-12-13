@@ -76,8 +76,10 @@ fn load_roblox(library: &Path, splash: &Splash) -> Result<&'static LoadedLibrary
         unsafe { libc::raise(libc::SIGTRAP) };
     }
     splash.set_status("running Roblox's static constructors");
+    splash.set_progress(0.05);
     roblox.run_constructors(|done, total| {
-        if done % 256 == 0 {
+        if done % 64 == 0 {
+            splash.set_progress(0.05 + 0.45 * done as f32 / total.max(1) as f32);
             splash.set_status(&format!("running Roblox's static constructors ({done}/{total})"));
         }
     });
@@ -119,6 +121,7 @@ fn set_directories() -> Result<()> {
 
 fn start_engine(splash: &Splash) -> Result<()> {
     set_directories()?;
+    splash.set_progress(0.5);
     splash.set_status("fetching Roblox client settings");
     let client_settings = settings::client_settings()?;
     splash.set_status("applying client settings");
@@ -135,8 +138,10 @@ fn start_engine(splash: &Splash) -> Result<()> {
         bail!("Roblox rejected the client settings (status {status})");
     }
     let exit_info: Handle = jni::list("java/util/ArrayList", Vec::new());
+    splash.set_progress(0.65);
     splash.set_status("starting the task scheduler");
     call_native("NativeGLInterface", "nativePostClientSettingsLoadedInitialization3", &[exit_info])?;
+    splash.set_progress(0.75);
     splash.set_status("initialising the game engine");
     call_native("NativeGLInterface", "nativeGameGlobalInit", &[])?;
     call_native("NativeGLInterface", "nativeUpdateAdapterInit", &[])?;
@@ -271,6 +276,7 @@ fn start_app_bridge() -> Result<()> {
 }
 
 fn create_data_model(splash: &Splash) -> Result<()> {
+    splash.set_progress(0.85);
     splash.set_status("creating the data model");
     start_app_bridge()?;
     let init_params = jni::record(
@@ -325,6 +331,7 @@ fn pass_refresh_rate() -> Result<()> {
 }
 
 fn start_app(splash: &Splash, surface: Handle) -> Result<()> {
+    splash.set_progress(0.93);
     splash.set_status("starting the Roblox app");
     pass_refresh_rate()?;
     activity_lifecycle(&["Created", "Started", "Resumed"])?;
@@ -604,23 +611,34 @@ fn run_ui_loop(surface: Handle) -> Result<()> {
 }
 
 pub fn run(library: &Path, splash: Splash) -> Result<()> {
+    let outcome = boot(library, &splash);
+    if outcome.is_ok() {
+        splash.set_progress(1.0);
+    }
+    if let Err(error) = &outcome {
+        splash.fail(&format!("{error:#}"));
+    }
+    let surface = outcome?;
+    splash.finish();
+    log!("runtime: {} classes looked up", jni::classes_seen());
+    run_ui_loop(surface)
+}
+
+fn boot(library: &Path, splash: &Splash) -> Result<Handle> {
     splash.set_status("loading libroblox.so");
     crash::install();
     device::init(library);
     if !device::get().asset_folder.is_dir() {
-        splash.finish();
         bail!("{} is missing; unpack the APK's assets/ folder next to libroblox.so", device::get().asset_folder.display());
     }
     std::fs::create_dir_all(&device::get().data_dir)?;
     std::env::set_current_dir(&device::get().data_dir)?;
     android::looper::prepare_for_current_thread();
-    load_roblox(library, &splash)?;
-    start_engine(&splash)?;
-    create_data_model(&splash)?;
+    load_roblox(library, splash)?;
+    start_engine(splash)?;
+    create_data_model(splash)?;
     let surface = android::window::new_surface_object();
     pump_main_looper(std::time::Duration::from_millis(500));
-    start_app(&splash, surface)?;
-    splash.finish();
-    log!("runtime: {} classes looked up", jni::classes_seen());
-    run_ui_loop(surface)
+    start_app(splash, surface)?;
+    Ok(surface)
 }

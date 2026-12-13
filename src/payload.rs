@@ -1,5 +1,5 @@
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Seek};
+use std::io::{self, Read, Seek, Write};
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -22,18 +22,44 @@ const X86_64_APK: Apk = Apk {
     sha256: "7e63861d8dff3963996660de7bd3f4c720e37fd91f60cd745cd297ac679a6161",
 };
 
+const DOWNLOAD_SHARE: f32 = 0.85;
+const EXTRACT_ASSETS_SHARE: f32 = 0.9;
+
 struct Apk {
     name: &'static str,
     sha256: &'static str,
 }
 
+pub fn copy_reporting(reader: &mut impl Read, writer: &mut impl Write, total: Option<u64>, progress: &dyn Fn(f32)) -> io::Result<u64> {
+    let mut buffer = [0; 64 * 1024];
+    let mut copied = 0u64;
+    let mut reported = 0.0f32;
+    loop {
+        let count = reader.read(&mut buffer)?;
+        if count == 0 {
+            progress(1.0);
+            return Ok(copied);
+        }
+        writer.write_all(&buffer[..count])?;
+        copied += count as u64;
+        if let Some(total) = total.filter(|&total| total > 0) {
+            let fraction = (copied as f32 / total as f32).min(1.0);
+            if fraction - reported >= 0.005 {
+                reported = fraction;
+                progress(fraction);
+            }
+        }
+    }
+}
+
 impl Apk {
-    fn download(&self, agent: &ureq::Agent, directory: &Path) -> Result<PathBuf> {
+    fn download(&self, agent: &ureq::Agent, directory: &Path, progress: &dyn Fn(f32)) -> Result<PathBuf> {
         log!("payload: downloading {}", self.name);
         let url = format!("{RELEASE}/{}", self.name);
         let mut response = agent.get(&url).call().with_context(|| format!("downloading {url}"))?;
         let path = directory.join(self.name);
-        io::copy(&mut response.body_mut().as_reader(), &mut File::create(&path)?)
+        let total = response.body().content_length();
+        copy_reporting(&mut response.body_mut().as_reader(), &mut File::create(&path)?, total, progress)
             .with_context(|| format!("saving {}", self.name))?;
         Ok(path)
     }
@@ -61,9 +87,14 @@ fn extract(
     path: &Path,
     destination: &Path,
     output_path: fn(&Path) -> Option<&Path>,
+    progress: &dyn Fn(f32),
 ) -> Result<()> {
     let mut archive = apk.open_verified(path)?;
+    let entries = archive.len().max(1);
     for index in 0..archive.len() {
+        if index % 32 == 0 {
+            progress(index as f32 / entries as f32);
+        }
         let mut file = archive.by_index(index)?;
         if !file.is_file() {
             continue;
@@ -80,14 +111,14 @@ fn extract(
     Ok(())
 }
 
-fn install(base: &Path, x86_64: &Path, destination: &Path) -> Result<()> {
+fn install(base: &Path, x86_64: &Path, destination: &Path, progress: &dyn Fn(f32)) -> Result<()> {
     log!("payload: extracting Roblox Android {VERSION}");
-    extract(&BASE_APK, base, destination, |name| name.starts_with("assets").then_some(name))?;
+    extract(&BASE_APK, base, destination, |name| name.starts_with("assets").then_some(name), &|fraction| progress(fraction * EXTRACT_ASSETS_SHARE))?;
     extract(&X86_64_APK, x86_64, destination, |name| {
         let library = name.strip_prefix("lib/x86_64").ok()?;
         (library.components().count() == 1 && library.extension().is_some_and(|ext| ext == "so"))
             .then_some(library)
-    })?;
+    }, &|fraction| progress(EXTRACT_ASSETS_SHARE + fraction * (1.0 - EXTRACT_ASSETS_SHARE)))?;
     ensure!(
         has_runtime_files(destination),
         "the Android payload is missing required runtime files"
@@ -153,19 +184,20 @@ fn lock_installation(parent: &Path) -> Result<File> {
     }
 }
 
-pub fn prepare(status: impl Fn(&str)) -> Result<PathBuf> {
+pub fn prepare(status: impl Fn(&str), progress: impl Fn(f32)) -> Result<PathBuf> {
     let parent = device::data_dir().join("payloads");
     let agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(300)))
         .build()
         .new_agent();
-    prepare_in(&parent, |apk, directory| apk.download(&agent, directory), status)
+    prepare_in(&parent, |apk, directory, report| apk.download(&agent, directory, report), status, progress)
 }
 
 fn prepare_in(
     parent: &Path,
-    fetch: impl Fn(&Apk, &Path) -> Result<PathBuf>,
+    fetch: impl Fn(&Apk, &Path, &dyn Fn(f32)) -> Result<PathBuf>,
     status: impl Fn(&str),
+    progress: impl Fn(f32),
 ) -> Result<PathBuf> {
     let destination = parent.join(VERSION);
     let library = destination.join("libroblox.so");
@@ -180,12 +212,12 @@ fn prepare_in(
     let staging = StagingDirectory::create(parent)
         .context("creating a temporary directory for Roblox Android")?;
     status("downloading Roblox Android assets (1 of 2)");
-    let base = fetch(&BASE_APK, &staging.0).context("downloading Roblox Android assets")?;
+    let base = fetch(&BASE_APK, &staging.0, &|fraction| progress(fraction * DOWNLOAD_SHARE / 2.0)).context("downloading Roblox Android assets")?;
     status("downloading Roblox Android libraries (2 of 2)");
-    let x86_64 = fetch(&X86_64_APK, &staging.0).context("downloading Roblox Android libraries")?;
+    let x86_64 = fetch(&X86_64_APK, &staging.0, &|fraction| progress((1.0 + fraction) * DOWNLOAD_SHARE / 2.0)).context("downloading Roblox Android libraries")?;
     status("verifying and unpacking Roblox Android");
     let extracted = staging.0.join("payload");
-    install(&base, &x86_64, &extracted)?;
+    install(&base, &x86_64, &extracted, &|fraction| progress(DOWNLOAD_SHARE + fraction * (1.0 - DOWNLOAD_SHARE)))?;
     let previous = staging.0.join("previous");
     let replacing = match fs::rename(&destination, &previous) {
         Ok(()) => true,
@@ -222,10 +254,11 @@ mod tests {
 
         let result = prepare_in(
             &temporary.0,
-            |_, staging| {
+            |_, staging, _| {
                 fs::write(staging.join("incomplete.apk"), "partial download")?;
                 bail!("connection lost")
             },
+            |_| {},
             |_| {},
         );
 

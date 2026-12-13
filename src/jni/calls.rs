@@ -3,9 +3,12 @@ use std::ffi::VaList;
 use super::Env;
 use super::classes;
 use super::heap::{Handle, Value, with_heap};
-use super::signature::{JavaType, parse_method};
+use super::signature::{INLINE_ARGUMENTS, JavaType, parse_method};
+use smallvec::SmallVec;
 
-pub unsafe fn read_varargs(types: &[JavaType], args: &mut VaList) -> Vec<Value> {
+pub type ArgumentValues = SmallVec<[Value; INLINE_ARGUMENTS]>;
+
+pub unsafe fn read_varargs(types: &[JavaType], args: &mut VaList) -> ArgumentValues {
     types
         .iter()
         .map(|kind| unsafe {
@@ -25,7 +28,7 @@ pub unsafe fn read_varargs(types: &[JavaType], args: &mut VaList) -> Vec<Value> 
         .collect()
 }
 
-pub unsafe fn read_jvalues(types: &[JavaType], args: *const u64) -> Vec<Value> {
+pub unsafe fn read_jvalues(types: &[JavaType], args: *const u64) -> ArgumentValues {
     types
         .iter()
         .enumerate()

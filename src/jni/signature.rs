@@ -1,3 +1,5 @@
+use smallvec::SmallVec;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum JavaType {
     Void,
@@ -39,10 +41,20 @@ fn parse_one(bytes: &[u8], at: &mut usize) -> JavaType {
     }
 }
 
-pub fn parse_method(signature: &str) -> (Vec<JavaType>, JavaType) {
+pub const INLINE_ARGUMENTS: usize = 8;
+
+pub type ArgumentTypes = SmallVec<[JavaType; INLINE_ARGUMENTS]>;
+
+pub fn return_type(signature: &str) -> JavaType {
+    let bytes = signature.as_bytes();
+    let mut at = signature.find(')').map_or(bytes.len(), |close| close + 1);
+    parse_one(bytes, &mut at)
+}
+
+pub fn parse_method(signature: &str) -> (ArgumentTypes, JavaType) {
     let bytes = signature.as_bytes();
     let mut at = 1;
-    let mut args = Vec::new();
+    let mut args = ArgumentTypes::new();
     while at < bytes.len() && bytes[at] != b')' {
         args.push(parse_one(bytes, &mut at));
     }
@@ -62,8 +74,12 @@ mod tests {
     fn method_with_objects_arrays_and_primitives() {
         let (args, ret) = parse_method("(Ljava/lang/String;[IJZ[[Ljava/lang/Object;F)Ljava/util/List;");
         use JavaType::*;
-        assert_eq!(args, vec![Object, Object, Long, Boolean, Object, Float]);
+        assert_eq!(args.as_slice(), [Object, Object, Long, Boolean, Object, Float]);
         assert_eq!(ret, Object);
-        assert_eq!(parse_method("()V"), (vec![], Void));
+        let (none, ret) = parse_method("()V");
+        assert!(none.is_empty());
+        assert_eq!(ret, Void);
+        assert_eq!(return_type("(IJ)Ljava/lang/String;"), Object);
+        assert_eq!(return_type("(I)V"), Void);
     }
 }

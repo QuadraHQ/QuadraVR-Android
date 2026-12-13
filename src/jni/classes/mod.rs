@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, OnceLock};
 
 use super::heap::{Body, Handle, Value, with_heap};
-use super::signature::{JavaType, parse_method};
+use super::signature::{JavaType, return_type};
 use crate::log;
 
 pub struct Call<'a> {
@@ -69,7 +69,7 @@ fn report_once(key: String, message: impl FnOnce() -> String) {
 }
 
 pub fn invoke(this: Handle, declaring_class: &str, name: &str, signature: &str, args: &[Value], is_static: bool) -> Value {
-    let (_, return_type) = parse_method(signature);
+    let return_type = return_type(signature);
     let runtime_class = if is_static || this == 0 { declaring_class.to_string() } else { with_heap(|h| h.runtime_class(this)) };
     let found = lookup(&runtime_class, name, signature).or_else(|| lookup(declaring_class, name, signature));
     if crate::jni::tracing() {

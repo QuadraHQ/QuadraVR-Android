@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::io::{self, Read};
+use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -115,7 +115,7 @@ impl Drop for Staged {
     }
 }
 
-fn install(release: &Release) -> Result<()> {
+fn install(release: &Release, progress: &dyn Fn(f32)) -> Result<()> {
     let executable = std::env::current_exe()?.canonicalize()?;
     let staged = Staged(executable.with_extension("update"));
     let agent = agent(DOWNLOAD_TIMEOUT);
@@ -123,7 +123,8 @@ fn install(release: &Release) -> Result<()> {
     let expected = expected_digest(&checksum)?;
     let mut response = agent.get(&release.binary_url).call().context("downloading the update")?;
     let mut file = File::create(&staged.0).with_context(|| format!("cannot write next to {}", executable.display()))?;
-    io::copy(&mut response.body_mut().as_reader(), &mut file).context("saving the update")?;
+    let total = response.body().content_length();
+    crate::payload::copy_reporting(&mut response.body_mut().as_reader(), &mut file, total, progress).context("saving the update")?;
     drop(file);
     ensure!(digest_of(&staged.0)? == expected, "the downloaded update does not match its SHA-256");
     fs::set_permissions(&staged.0, fs::Permissions::from_mode(0o755))?;
@@ -131,9 +132,9 @@ fn install(release: &Release) -> Result<()> {
     Ok(())
 }
 
-pub fn apply(release: &Release) -> Result<()> {
+pub fn apply(release: &Release, progress: &dyn Fn(f32)) -> Result<()> {
     log!("update: installing {}", release.version);
-    install(release)
+    install(release, progress)
 }
 
 pub fn run_command(check_only: bool) -> Result<()> {
@@ -146,7 +147,7 @@ pub fn run_command(check_only: bool) -> Result<()> {
     if check_only {
         return Ok(());
     }
-    apply(&release)?;
+    apply(&release, &|_| {})?;
     println!("updated to quadrahq-vr {}", release.version);
     Ok(())
 }
@@ -172,7 +173,7 @@ pub fn at_launch(splash: &Splash) -> bool {
         }
     };
     splash.set_status(&format!("updating to {}", release.version));
-    match apply(&release) {
+    match apply(&release, &|fraction| splash.set_progress(fraction)) {
         Ok(()) => true,
         Err(error) => {
             log!("update: could not install {} ({error:#})", release.version);
