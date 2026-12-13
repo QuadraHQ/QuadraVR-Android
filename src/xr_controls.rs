@@ -8,6 +8,7 @@ use crate::log;
 pub const CHANNELS: usize = 28;
 const HAPTIC_PULSE_NANOS: i64 = 200_000_000;
 const HAPTIC_RENEW_NANOS: i64 = 100_000_000;
+const BUTTON_SELECT_CHANNEL: usize = 26;
 
 enum Kind {
     Button,
@@ -36,7 +37,7 @@ const INPUTS: &[Input] = &[
     button("left_x", 24, "/user/hand/left/input/x/click", Some("/user/hand/left/input/a/click"), None, None),
     button("left_y", 25, "/user/hand/left/input/y/click", Some("/user/hand/left/input/b/click"), None, None),
     button("left_thumbstick_click", 0, "/user/hand/left/input/thumbstick/click", Some("/user/hand/left/input/thumbstick/click"), None, Some("/user/hand/left/input/trackpad/click")),
-    button("menu", 27, "/user/hand/left/input/menu/click", None, Some("/user/hand/left/input/menu/click"), Some("/user/hand/left/input/menu/click")),
+    button("menu", BUTTON_SELECT_CHANNEL, "/user/hand/left/input/menu/click", None, Some("/user/hand/left/input/menu/click"), Some("/user/hand/left/input/menu/click")),
     button("right_a", 22, "/user/hand/right/input/a/click", Some("/user/hand/right/input/a/click"), None, None),
     button("right_b", 23, "/user/hand/right/input/b/click", Some("/user/hand/right/input/b/click"), None, Some("/user/hand/right/input/menu/click")),
     button("right_thumbstick_click", 9, "/user/hand/right/input/thumbstick/click", Some("/user/hand/right/input/thumbstick/click"), None, Some("/user/hand/right/input/trackpad/click")),
@@ -171,6 +172,8 @@ impl Controls {
     pub fn sample(&mut self, session: &xr::Session<xr::Vulkan>, world: &xr::Space, time: xr::Time) -> Snapshot {
         let mut snapshot = Snapshot { connected: false, hands: [None; 2], channels: self.channels };
         if session.sync_actions(&[(&self.set).into()]).is_err() {
+            self.channels = [0.0; CHANNELS];
+            snapshot.channels = self.channels;
             return snapshot;
         }
         snapshot.connected = true;
@@ -187,9 +190,12 @@ impl Controls {
                     }
                 }),
             };
-            if let Some(value) = value {
-                self.channels[input.slot] = value;
+            // An inactive action (runtime menu has focus, controller asleep) must read as released, or a button held when the menu opened stays stuck.
+            let value = value.unwrap_or(0.0);
+            if (self.channels[input.slot] > 0.5) != (value > 0.5) {
+                log!("xr: {} {}", input.name, if value > 0.5 { "down" } else { "up" });
             }
+            self.channels[input.slot] = value;
         }
         snapshot.channels = self.channels;
         for hand in 0..2 {

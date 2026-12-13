@@ -11,6 +11,7 @@ pub mod window;
 use std::collections::HashMap;
 
 pub(crate) use crate::bionic::register;
+pub(crate) use present::Staging;
 
 pub fn register_all(table: &mut HashMap<&'static str, usize>) {
     window::register(table);

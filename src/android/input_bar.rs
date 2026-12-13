@@ -1,12 +1,10 @@
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 
-use ab_glyph::{Font, FontVec, PxScale, ScaleFont};
+use ab_glyph::{Font, PxScale, ScaleFont};
 
-use crate::device;
+use crate::ui_font::font;
 use crate::jni::classes::roblox::focused_text_box;
 
-const ROBLOX_UI_FONT: &str = "fonts/BuilderSans-Regular.otf";
-const FALLBACK_FONT: &str = "/usr/share/fonts/noto/NotoSans-Regular.ttf";
 const BAR_HEIGHT: u32 = 56;
 const TEXT_SIZE: f32 = 26.0;
 const SIDE_PADDING: f32 = 18.0;
@@ -18,18 +16,6 @@ const FOREGROUND: [u8; 3] = [0xff, 0xff, 0xff];
 pub struct Rendered {
     pub height: u32,
     pub pixels: Vec<u8>,
-}
-
-fn font() -> Option<&'static FontVec> {
-    static FONT: OnceLock<Option<FontVec>> = OnceLock::new();
-    FONT.get_or_init(|| {
-        let roblox = device::try_get().map(|d| d.asset_folder.join(ROBLOX_UI_FONT));
-        roblox
-            .into_iter()
-            .chain([std::path::PathBuf::from(FALLBACK_FONT)])
-            .find_map(|path| std::fs::read(path).ok().and_then(|bytes| FontVec::try_from_vec(bytes).ok()))
-    })
-    .as_ref()
 }
 
 fn blend(pixels: &mut [u8], width: u32, x: i32, y: i32, color: [u8; 3], coverage: f32, swap_red_blue: bool) {

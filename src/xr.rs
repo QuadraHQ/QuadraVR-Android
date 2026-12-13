@@ -8,6 +8,8 @@ use openxr as xr;
 
 use crate::log;
 
+mod overlay;
+
 const APPLICATION_NAME: &str = "Quadra VR";
 const VIEW_TYPE: xr::ViewConfigurationType = xr::ViewConfigurationType::PRIMARY_STEREO;
 const PREFERRED_FORMATS: [vk::Format; 4] = [vk::Format::R8G8B8A8_SRGB, vk::Format::B8G8R8A8_SRGB, vk::Format::R8G8B8A8_UNORM, vk::Format::B8G8R8A8_UNORM];
@@ -143,6 +145,7 @@ struct Session {
     commands: vk::CommandBuffer,
     fence: vk::Fence,
     swapchains: Option<[Swapchain; 2]>,
+    overlay: Option<overlay::Overlay>,
     running: bool,
     frame: Option<BegunFrame>,
     events: xr::EventDataBuffer,
@@ -239,6 +242,9 @@ unsafe fn start_session(runtime: &Runtime, gipa: usize, instance: vk::Instance, 
         commands,
         fence,
         swapchains: None,
+        overlay: runtime.instance.system_properties(runtime.system).ok()
+            .filter(|properties| properties.graphics_properties.max_layer_count >= 2)
+            .map(|_| overlay::Overlay::new()),
         running: false,
         frame: None,
         events: xr::EventDataBuffer::new(),
@@ -440,7 +446,7 @@ impl Session {
         Ok(())
     }
 
-    fn copy_eyes(&mut self, queue: vk::Queue, eyes: &[(vk::Image, vk::Extent3D, vk::ImageLayout); 2], targets: [vk::Image; 2], size: (u32, u32)) -> Result<()> {
+    fn copy_eyes(&self, queue: vk::Queue, eyes: &[(vk::Image, vk::Extent3D, vk::ImageLayout); 2], targets: [vk::Image; 2], size: (u32, u32), upload: Option<overlay::Upload>) -> Result<()> {
         let device = &self.device;
         let range = vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1);
         let barrier = |image, from, to, src, dst| {
@@ -476,10 +482,17 @@ impl Session {
                 device.cmd_blit_image(self.commands, *image, vk::ImageLayout::TRANSFER_SRC_OPTIMAL, targets[eye], vk::ImageLayout::TRANSFER_DST_OPTIMAL, &[region], vk::Filter::LINEAR);
             }
             device.cmd_pipeline_barrier(self.commands, vk::PipelineStageFlags::TRANSFER, vk::PipelineStageFlags::ALL_COMMANDS, vk::DependencyFlags::empty(), &[], &[], &after);
+            if let Some(upload) = upload {
+                upload.record(device, self.commands);
+            }
             device.end_command_buffer(self.commands)?;
             let buffers = [self.commands];
             device.queue_submit(queue, &[vk::SubmitInfo::default().command_buffers(&buffers)], self.fence)?;
-            device.wait_for_fences(&[self.fence], true, COPY_TIMEOUT)?;
+            if let Err(error) = device.wait_for_fences(&[self.fence], true, COPY_TIMEOUT) {
+                let _ = device.queue_wait_idle(queue);
+                let _ = device.reset_fences(&[self.fence]);
+                return Err(error.into());
+            }
             device.reset_fences(&[self.fence])?;
         }
         Ok(())
@@ -505,7 +518,22 @@ impl Session {
             swapchain.handle.wait_image(xr::Duration::INFINITE)?;
             *target = swapchain.images[index as usize];
         }
-        let copied = self.copy_eyes(queue, &eyes, targets, eye_size);
+        let upload = match self.overlay.as_mut().map(|overlay| overlay.prepare(&self.session, self.vulkan_device)) {
+            Some(Ok(upload)) => upload,
+            Some(Err(error)) => {
+                log!("xr: performance overlay disabled ({error:#})");
+                self.overlay = None;
+                None
+            }
+            None => None,
+        };
+        let copied = self.copy_eyes(queue, &eyes, targets, eye_size, upload);
+        if let (Some(overlay), Some(upload)) = (self.overlay.as_mut(), upload)
+            && let Err(error) = overlay.finish_upload(upload, copied.is_ok())
+        {
+            log!("xr: performance overlay disabled ({error:#})");
+            self.overlay = None;
+        }
         let swapchains = self.swapchains.as_mut().expect("swapchains exist");
         for swapchain in swapchains.iter_mut() {
             swapchain.handle.release_image()?;
@@ -519,7 +547,15 @@ impl Session {
                 .sub_image(xr::SwapchainSubImage::new().swapchain(&swapchains[eye].handle).image_rect(rect).image_array_index(0))
         });
         let layer = xr::CompositionLayerProjection::new().space(&self.world).views(&projection_views);
-        self.stream.end(frame.display_time, xr::EnvironmentBlendMode::OPAQUE, &[&layer])?;
+        let overlay_layer = self.overlay.as_ref().and_then(|overlay| overlay.layer(&self.head, &frame.views));
+        if let Some(overlay_layer) = overlay_layer {
+            self.stream.end(frame.display_time, xr::EnvironmentBlendMode::OPAQUE, &[&layer, &overlay_layer])?;
+        } else {
+            self.stream.end(frame.display_time, xr::EnvironmentBlendMode::OPAQUE, &[&layer])?;
+        }
+        if let Some(overlay) = self.overlay.as_mut() {
+            overlay.record_frame();
+        }
         Ok(())
     }
 
@@ -548,6 +584,9 @@ impl Session {
                 pose.eye_fov[eye] = [fov.angle_left, fov.angle_right, fov.angle_up, fov.angle_down];
             }
             *PUBLISHED.lock().unwrap_or_else(|e| e.into_inner()) = Some(pose);
+        } else if let Some(pose) = PUBLISHED.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            // Tracking was lost (system menu, headset off): release held inputs so none stay latched.
+            pose.controllers = None;
         }
         self.frame = Some(BegunFrame { display_time: state.predicted_display_time, views, should_render: state.should_render && tracked });
         Ok(())

@@ -101,8 +101,9 @@ struct ProxyImage {
     overlay: Option<Staging>,
 }
 
-struct Staging {
-    buffer: vk::Buffer,
+pub(crate) struct Staging {
+    device: ash::Device,
+    pub buffer: vk::Buffer,
     memory: vk::DeviceMemory,
     mapped: *mut u8,
     size: u64,
@@ -110,30 +111,49 @@ struct Staging {
 
 unsafe impl Send for Staging {}
 
-fn destroy_staging(context: &DeviceContext, staging: &Staging) {
-    unsafe {
-        context.device.unmap_memory(staging.memory);
-        context.device.destroy_buffer(staging.buffer, None);
-        context.device.free_memory(staging.memory, None);
+impl Staging {
+    pub fn for_device(device: vk::Device, size: u64) -> Result<Self, vk::Result> {
+        let context = device_context(device).ok_or(vk::Result::ERROR_INITIALIZATION_FAILED)?;
+        Self::new(&context, size)
+    }
+
+    fn new(context: &DeviceContext, size: u64) -> Result<Self, vk::Result> {
+        let mut staging = Self {
+            device: context.device.clone(),
+            buffer: vk::Buffer::null(),
+            memory: vk::DeviceMemory::null(),
+            mapped: std::ptr::null_mut(),
+            size,
+        };
+        let device = &staging.device;
+        let info = vk::BufferCreateInfo::default().size(size).usage(vk::BufferUsageFlags::TRANSFER_SRC);
+        staging.buffer = unsafe { device.create_buffer(&info, None)? };
+        let requirements = unsafe { device.get_buffer_memory_requirements(staging.buffer) };
+        let flags = vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
+        let kind = memory_type(context, requirements.memory_type_bits, flags).ok_or(vk::Result::ERROR_OUT_OF_HOST_MEMORY)?;
+        let info = vk::MemoryAllocateInfo::default().allocation_size(requirements.size).memory_type_index(kind);
+        staging.memory = unsafe { device.allocate_memory(&info, None)? };
+        unsafe { device.bind_buffer_memory(staging.buffer, staging.memory, 0)? };
+        staging.mapped = unsafe { device.map_memory(staging.memory, 0, size, vk::MemoryMapFlags::empty())? }.cast();
+        Ok(staging)
+    }
+
+    pub fn write(&mut self, pixels: &[u8]) {
+        assert!(pixels.len() as u64 <= self.size);
+        unsafe { std::ptr::copy_nonoverlapping(pixels.as_ptr(), self.mapped, pixels.len()) };
     }
 }
 
-fn create_staging(context: &DeviceContext, size: u64) -> Result<Staging, vk::Result> {
-    let buffer = unsafe {
-        context.device.create_buffer(
-            &vk::BufferCreateInfo::default().size(size).usage(vk::BufferUsageFlags::TRANSFER_SRC).sharing_mode(vk::SharingMode::EXCLUSIVE),
-            None,
-        )?
-    };
-    let requirements = unsafe { context.device.get_buffer_memory_requirements(buffer) };
-    let kind = memory_type(context, requirements.memory_type_bits, vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT)
-        .ok_or(vk::Result::ERROR_OUT_OF_HOST_MEMORY)?;
-    let memory = unsafe {
-        context.device.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(requirements.size).memory_type_index(kind), None)?
-    };
-    unsafe { context.device.bind_buffer_memory(buffer, memory, 0)? };
-    let mapped = unsafe { context.device.map_memory(memory, 0, size, vk::MemoryMapFlags::empty())? } as *mut u8;
-    Ok(Staging { buffer, memory, mapped, size })
+impl Drop for Staging {
+    fn drop(&mut self) {
+        unsafe {
+            if !self.mapped.is_null() {
+                self.device.unmap_memory(self.memory);
+            }
+            self.device.destroy_buffer(self.buffer, None);
+            self.device.free_memory(self.memory, None);
+        }
+    }
 }
 
 fn swaps_red_and_blue(format: vk::Format) -> bool {
@@ -144,13 +164,10 @@ fn stage_input_bar(context: &DeviceContext, image: &mut ProxyImage, width: u32, 
     let bar = super::input_bar::current(width, swaps_red_and_blue(format))?;
     let size = bar.pixels.len() as u64;
     if image.overlay.as_ref().is_none_or(|s| s.size < size) {
-        if let Some(old) = image.overlay.take() {
-            destroy_staging(context, &old);
-        }
-        image.overlay = create_staging(context, size).ok();
+        image.overlay = Staging::new(context, size).ok();
     }
-    let staging = image.overlay.as_ref()?;
-    unsafe { std::ptr::copy_nonoverlapping(bar.pixels.as_ptr(), staging.mapped, bar.pixels.len()) };
+    let staging = image.overlay.as_mut()?;
+    staging.write(&bar.pixels);
     Some((staging.buffer, bar.height))
 }
 
@@ -351,7 +368,7 @@ pub unsafe extern "system" fn destroy_swapchain(_device: vk::Device, handle: vk:
         position.map(|i| proxies.remove(i).1)
     };
     let Some(proxy) = removed else { return };
-    let proxy = proxy.lock().unwrap_or_else(|e| e.into_inner());
+    let mut proxy = proxy.lock().unwrap_or_else(|e| e.into_inner());
     let context = &proxy.context;
     {
         let mut window_chain = WINDOW_CHAIN.lock().unwrap_or_else(|e| e.into_inner());
@@ -362,21 +379,19 @@ pub unsafe extern "system" fn destroy_swapchain(_device: vk::Device, handle: vk:
             unsafe { context.swapchain_fn.destroy_swapchain(host.swapchain, None) };
         }
     }
-    destroy_proxy_resources(&proxy);
+    destroy_proxy_resources(&mut proxy);
 }
 
-fn destroy_proxy_resources(proxy: &Proxy) {
+fn destroy_proxy_resources(proxy: &mut Proxy) {
     let context = &proxy.context;
     unsafe {
-        for image in &proxy.images {
+        for image in &mut proxy.images {
             context.device.destroy_fence(image.in_flight, None);
             context.device.destroy_semaphore(image.host_acquired, None);
             context.device.destroy_semaphore(image.copied, None);
             context.device.destroy_image(image.image, None);
             context.device.free_memory(image.memory, None);
-            if let Some(staging) = &image.overlay {
-                destroy_staging(context, staging);
-            }
+            image.overlay = None;
         }
         context.device.destroy_command_pool(proxy.command_pool, None);
     }
@@ -403,7 +418,7 @@ pub unsafe fn destroy_registered_device(device: vk::Device, allocator: *const vk
         }
     }
     for proxy in removed {
-        destroy_proxy_resources(&proxy.lock().unwrap_or_else(|e| e.into_inner()));
+        destroy_proxy_resources(&mut proxy.lock().unwrap_or_else(|e| e.into_inner()));
     }
     unsafe { (context.device.fp_v1_0().destroy_device)(device, allocator) };
     log!("vulkan: destroyed device {device:?}");
