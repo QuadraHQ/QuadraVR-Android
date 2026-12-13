@@ -124,7 +124,6 @@ fn eye_size() -> (u32, u32) {
 const CONTROLLERS_CONNECTED: usize = 0x80;
 const CONTROLLERS_CHANGED: usize = 0x84;
 const CONTROLLER_CHANNELS: usize = 0x88;
-const CONTROLLER_CHANNEL_COUNT: usize = 28;
 const CONTROLLERS_PRESENT: usize = 0x132;
 const EXTRA_RECORD: usize = 0x20;
 const LEFT_HAND_RECORD: usize = 0x40;
@@ -137,12 +136,12 @@ fn write_floats(state: *mut u8, offset: usize, values: &[f32]) {
 }
 
 fn write_tracked_pose(state: *mut u8, pose: &crate::xr::TrackedPose) {
-    let connected = pose.controllers.is_some_and(|c| c.connected);
+    let controllers = pose.controllers.as_ref().filter(|c| c.connected);
+    let connected = controllers.is_some();
     unsafe {
         state.add(CONTROLLERS_CONNECTED).write(connected as u8);
         state.add(CONTROLLERS_PRESENT).write(connected as u8);
         (state.add(CONTROLLERS_CHANGED) as *mut u32).write_unaligned(0x0fff_ffff);
-        std::ptr::write_bytes(state.add(CONTROLLER_CHANNELS), 0, CONTROLLER_CHANNEL_COUNT * 4);
         for record in [EXTRA_RECORD, LEFT_HAND_RECORD, RIGHT_HAND_RECORD] {
             state.add(record + POSE_RECORD_VALID).write(0);
         }
@@ -150,14 +149,16 @@ fn write_tracked_pose(state: *mut u8, pose: &crate::xr::TrackedPose) {
     if let Some(floor) = pose.floor {
         write_pose(state, EXTRA_RECORD, Pose { position: floor.position, orientation: floor.orientation });
     }
-    if let Some(controllers) = pose.controllers.filter(|c| c.connected) {
-        let channels: Vec<f32> = controllers.channels.iter().map(|v| if v.is_finite() { v.clamp(-1.0, 1.0) } else { 0.0 }).collect();
-        write_floats(state, CONTROLLER_CHANNELS, &channels[..CONTROLLER_CHANNEL_COUNT]);
+    if let Some(controllers) = controllers {
+        let channels = controllers.channels.map(|v| if v.is_finite() { v.clamp(-1.0, 1.0) } else { 0.0 });
+        write_floats(state, CONTROLLER_CHANNELS, &channels);
         for (hand, record) in [LEFT_HAND_RECORD, RIGHT_HAND_RECORD].into_iter().enumerate() {
             if let Some(hand_pose) = controllers.hands[hand] {
                 write_pose(state, record, Pose { position: hand_pose.position, orientation: hand_pose.orientation });
             }
         }
+    } else {
+        write_floats(state, CONTROLLER_CHANNELS, &[0.0; crate::xr_controls::CHANNELS]);
     }
     write_floats(state, HEAD_RECORD + POSE_RECORD_POSITION, &pose.head_position);
     write_floats(state, HEAD_RECORD + POSE_RECORD_ORIENTATION, &pose.head_orientation);
@@ -238,7 +239,12 @@ pub fn install(library: &Path, base: usize) -> Result<()> {
 const METHOD_SLOT_OFFSETS: [usize; 3] = [0x80, 0x88, 0xa8];
 const ACTIVITY_CLASS: &str = "com/roblox/client/ActivityNativeMain";
 
-pub const SPATIAL_UI_FLAGS: [&str; 3] = ["FFlagLuaAppIECVREnabled8", "FFlagEnableUIManagerPackgify8", "FFlagSpatialUIEnableDrag"];
+pub const SPATIAL_UI_FLAGS: [&str; 4] = [
+    "FFlagLuaAppIECVREnabled8",
+    "FFlagEnableUIManagerPackgify8",
+    "FFlagSpatialUIEnableDrag",
+    "FFlagSpatialUIEnableMovePanelToCenter8",
+];
 
 extern "C" fn is_vr_app_build(_service: *const u8) -> bool {
     true

@@ -586,7 +586,7 @@ fn present_one(proxy: &mut Proxy, queue: vk::Queue, index: usize, waits: &[vk::S
     let host = window_chain.as_mut().expect("acquire_host_image built the host swapchain");
     let host_image = host.images[host_index as usize];
     let overlay = stage_input_bar(&context, &mut proxy.images[index], host.extent.width, proxy.config.format);
-    let source = crate::xr::mirror_source().unwrap_or((image, proxy.extent, vk::ImageLayout::PRESENT_SRC_KHR));
+    let source = crate::xr::mirror_source(context.device.handle()).unwrap_or((image, proxy.extent, vk::ImageLayout::PRESENT_SRC_KHR));
     if let Err(error) = record_copy(&context, commands, source, host_image, host.extent, overlay) {
         return error;
     }
@@ -622,7 +622,6 @@ static PRESENTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::ne
 
 pub unsafe extern "system" fn queue_present(queue: vk::Queue, info: *const vk::PresentInfoKHR<'_>) -> vk::Result {
     crate::vr_device::note_presenting_thread();
-    crate::xr::on_present(queue);
     let info = unsafe { &*info };
     let waits = if info.p_wait_semaphores.is_null() {
         &[][..]
@@ -632,9 +631,14 @@ pub unsafe extern "system" fn queue_present(queue: vk::Queue, info: *const vk::P
     let swapchains = unsafe { std::slice::from_raw_parts(info.p_swapchains, info.swapchain_count as usize) };
     let indices = unsafe { std::slice::from_raw_parts(info.p_image_indices, info.swapchain_count as usize) };
     let mut overall = vk::Result::SUCCESS;
+    let mut xr_pending = true;
     for (i, (&handle, &index)) in swapchains.iter().zip(indices).enumerate() {
         let Some(proxy) = proxy(handle) else { continue };
         let mut proxy = proxy.lock().unwrap_or_else(|e| e.into_inner());
+        if xr_pending {
+            crate::xr::on_present(proxy.context.device.handle(), queue);
+            xr_pending = false;
+        }
         let result = present_one(&mut proxy, queue, index as usize, if i == 0 { waits } else { &[] });
         if !info.p_results.is_null() {
             unsafe { *info.p_results.add(i) = result };

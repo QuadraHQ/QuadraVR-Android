@@ -262,9 +262,9 @@ fn tracking<T>(f: impl FnOnce(&mut Tracking) -> T) -> T {
     f(TRACKING.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Tracking::default))
 }
 
-pub fn mirror_source() -> Option<(vk::Image, vk::Extent2D, vk::ImageLayout)> {
-    let running = SESSION.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|s| s.running);
-    if !running {
+pub fn mirror_source(device: vk::Device) -> Option<(vk::Image, vk::Extent2D, vk::ImageLayout)> {
+    let session = SESSION.lock().unwrap_or_else(|e| e.into_inner());
+    if !session.as_ref().is_some_and(|s| s.running && s.vulkan_device == device) {
         return None;
     }
     tracking(|t| {
@@ -325,16 +325,15 @@ pub unsafe extern "system" fn create_framebuffer(device: vk::Device, info: *cons
     static ORIGINAL: OnceLock<vk::PFN_vkCreateFramebuffer> = OnceLock::new();
     let create = *ORIGINAL.get_or_init(|| original(c"vkCreateFramebuffer"));
     let result = unsafe { create(device, info, allocator, out) };
-    if result == vk::Result::SUCCESS {
-        let info = unsafe { &*info };
-        let views: Vec<vk::ImageView> = if info.attachment_count == 0 || info.p_attachments.is_null() {
-            Vec::new()
-        } else {
-            unsafe { std::slice::from_raw_parts(info.p_attachments, info.attachment_count as usize) }.to_vec()
-        };
+    if result != vk::Result::SUCCESS {
+        return result;
+    }
+    let info = unsafe { &*info };
+    if info.attachment_count != 0 && !info.p_attachments.is_null() {
+        let views = unsafe { std::slice::from_raw_parts(info.p_attachments, info.attachment_count as usize) };
         tracking(|t| {
             if views.iter().any(|v| t.views.contains_key(v)) {
-                t.framebuffers.insert(unsafe { *out }, views);
+                t.framebuffers.insert(unsafe { *out }, views.to_vec());
             }
         });
     }
@@ -364,15 +363,10 @@ pub unsafe extern "system" fn cmd_begin_render_pass(command: vk::CommandBuffer, 
     let begin = *ORIGINAL.get_or_init(|| original(c"vkCmdBeginRenderPass"));
     let begin_info = unsafe { &*info };
     tracking(|t| {
-        let Some(views) = t.framebuffers.get(&begin_info.framebuffer) else { return };
-        let layouts = t.final_layouts.get(&begin_info.render_pass).cloned().unwrap_or_default();
-        let images: Vec<(vk::Image, vk::ImageLayout)> = views
-            .iter()
-            .enumerate()
-            .filter_map(|(index, view)| Some((*t.views.get(view)?, *layouts.get(index)?)))
-            .collect();
-        for (image, layout) in images {
-            if layout != vk::ImageLayout::UNDEFINED {
+        let Some(attachments) = t.framebuffers.get(&begin_info.framebuffer) else { return };
+        let Some(layouts) = t.final_layouts.get(&begin_info.render_pass) else { return };
+        for (view, &layout) in attachments.iter().zip(layouts) {
+            if layout != vk::ImageLayout::UNDEFINED && let Some(&image) = t.views.get(view) {
                 t.layouts.insert(image, layout);
             }
         }
@@ -446,7 +440,7 @@ impl Session {
         Ok(())
     }
 
-    fn copy_eyes(&mut self, queue: vk::Queue, eyes: &[(vk::Image, vk::Extent3D, vk::ImageLayout)], targets: [(vk::Image, u32); 2], size: (u32, u32)) -> Result<()> {
+    fn copy_eyes(&mut self, queue: vk::Queue, eyes: &[(vk::Image, vk::Extent3D, vk::ImageLayout); 2], targets: [vk::Image; 2], size: (u32, u32)) -> Result<()> {
         let device = &self.device;
         let range = vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1);
         let barrier = |image, from, to, src, dst| {
@@ -463,13 +457,13 @@ impl Session {
         unsafe {
             device.reset_command_buffer(self.commands, vk::CommandBufferResetFlags::empty())?;
             device.begin_command_buffer(self.commands, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT))?;
-            let mut before = Vec::new();
-            let mut after = Vec::new();
-            for (eye, (image, _, layout)) in eyes.iter().enumerate() {
-                before.push(barrier(*image, *layout, vk::ImageLayout::TRANSFER_SRC_OPTIMAL, vk::AccessFlags::MEMORY_WRITE, vk::AccessFlags::TRANSFER_READ));
-                before.push(barrier(targets[eye].0, vk::ImageLayout::UNDEFINED, vk::ImageLayout::TRANSFER_DST_OPTIMAL, vk::AccessFlags::empty(), vk::AccessFlags::TRANSFER_WRITE));
-                after.push(barrier(*image, vk::ImageLayout::TRANSFER_SRC_OPTIMAL, *layout, vk::AccessFlags::TRANSFER_READ, vk::AccessFlags::MEMORY_READ));
-                after.push(barrier(targets[eye].0, vk::ImageLayout::TRANSFER_DST_OPTIMAL, vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL, vk::AccessFlags::TRANSFER_WRITE, vk::AccessFlags::COLOR_ATTACHMENT_READ));
+            let mut before = [vk::ImageMemoryBarrier::default(); 4];
+            let mut after = [vk::ImageMemoryBarrier::default(); 4];
+            for (eye, (&(image, _, layout), target)) in eyes.iter().zip(targets).enumerate() {
+                before[eye * 2] = barrier(image, layout, vk::ImageLayout::TRANSFER_SRC_OPTIMAL, vk::AccessFlags::MEMORY_WRITE, vk::AccessFlags::TRANSFER_READ);
+                before[eye * 2 + 1] = barrier(target, vk::ImageLayout::UNDEFINED, vk::ImageLayout::TRANSFER_DST_OPTIMAL, vk::AccessFlags::empty(), vk::AccessFlags::TRANSFER_WRITE);
+                after[eye * 2] = barrier(image, vk::ImageLayout::TRANSFER_SRC_OPTIMAL, layout, vk::AccessFlags::TRANSFER_READ, vk::AccessFlags::MEMORY_READ);
+                after[eye * 2 + 1] = barrier(target, vk::ImageLayout::TRANSFER_DST_OPTIMAL, vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL, vk::AccessFlags::TRANSFER_WRITE, vk::AccessFlags::COLOR_ATTACHMENT_READ);
             }
             device.cmd_pipeline_barrier(self.commands, vk::PipelineStageFlags::ALL_COMMANDS, vk::PipelineStageFlags::TRANSFER, vk::DependencyFlags::empty(), &[], &[], &before);
             let layers = vk::ImageSubresourceLayers::default().aspect_mask(vk::ImageAspectFlags::COLOR).layer_count(1);
@@ -479,7 +473,7 @@ impl Session {
                     .src_offsets([vk::Offset3D::default(), vk::Offset3D { x: extent.width as i32, y: extent.height as i32, z: 1 }])
                     .dst_subresource(layers)
                     .dst_offsets([vk::Offset3D::default(), vk::Offset3D { x: size.0 as i32, y: size.1 as i32, z: 1 }]);
-                device.cmd_blit_image(self.commands, *image, vk::ImageLayout::TRANSFER_SRC_OPTIMAL, targets[eye].0, vk::ImageLayout::TRANSFER_DST_OPTIMAL, &[region], vk::Filter::LINEAR);
+                device.cmd_blit_image(self.commands, *image, vk::ImageLayout::TRANSFER_SRC_OPTIMAL, targets[eye], vk::ImageLayout::TRANSFER_DST_OPTIMAL, &[region], vk::Filter::LINEAR);
             }
             device.cmd_pipeline_barrier(self.commands, vk::PipelineStageFlags::TRANSFER, vk::PipelineStageFlags::ALL_COMMANDS, vk::DependencyFlags::empty(), &[], &[], &after);
             device.end_command_buffer(self.commands)?;
@@ -493,21 +487,23 @@ impl Session {
 
     fn end_frame(&mut self, queue: vk::Queue, eye_size: (u32, u32)) -> Result<()> {
         let Some(frame) = self.frame.take() else { return Ok(()) };
-        let eyes: Vec<(vk::Image, vk::Extent3D, vk::ImageLayout)> = tracking(|t| {
-            t.eye_images.iter().filter_map(|(image, extent, _)| Some((*image, *extent, *t.layouts.get(image)?))).take(2).collect()
+        let eye_pair = tracking(|t| {
+            let &[(left, left_extent, format), (right, right_extent, _), ..] = t.eye_images.as_slice() else { return None };
+            let left_layout = *t.layouts.get(&left)?;
+            let right_layout = *t.layouts.get(&right)?;
+            Some(([(left, left_extent, left_layout), (right, right_extent, right_layout)], format))
         });
-        if !frame.should_render || eyes.len() < 2 || frame.views.len() < 2 {
+        let Some((eyes, eye_format)) = eye_pair.filter(|_| frame.should_render && frame.views.len() >= 2) else {
             self.stream.end(frame.display_time, xr::EnvironmentBlendMode::OPAQUE, &[])?;
             return Ok(());
-        }
-        let eye_format = tracking(|t| t.eye_images[0].2);
+        };
         self.ensure_swapchains(eye_size, eye_format)?;
         let swapchains = self.swapchains.as_mut().expect("swapchains were just created");
-        let mut targets = [(vk::Image::null(), 0u32); 2];
-        for (eye, swapchain) in swapchains.iter_mut().enumerate() {
+        let mut targets = [vk::Image::null(); 2];
+        for (target, swapchain) in targets.iter_mut().zip(swapchains) {
             let index = swapchain.handle.acquire_image()?;
             swapchain.handle.wait_image(xr::Duration::INFINITE)?;
-            targets[eye] = (swapchain.images[index as usize], index);
+            *target = swapchain.images[index as usize];
         }
         let copied = self.copy_eyes(queue, &eyes, targets, eye_size);
         let swapchains = self.swapchains.as_mut().expect("swapchains exist");
@@ -516,14 +512,12 @@ impl Session {
         }
         copied?;
         let rect = xr::Rect2Di { offset: xr::Offset2Di { x: 0, y: 0 }, extent: xr::Extent2Di { width: eye_size.0 as i32, height: eye_size.1 as i32 } };
-        let projection_views: Vec<xr::CompositionLayerProjectionView<xr::Vulkan>> = (0..2)
-            .map(|eye| {
-                xr::CompositionLayerProjectionView::new()
-                    .pose(frame.views[eye].pose)
-                    .fov(frame.views[eye].fov)
-                    .sub_image(xr::SwapchainSubImage::new().swapchain(&swapchains[eye].handle).image_rect(rect).image_array_index(0))
-            })
-            .collect();
+        let projection_views: [_; 2] = std::array::from_fn(|eye| {
+            xr::CompositionLayerProjectionView::new()
+                .pose(frame.views[eye].pose)
+                .fov(frame.views[eye].fov)
+                .sub_image(xr::SwapchainSubImage::new().swapchain(&swapchains[eye].handle).image_rect(rect).image_array_index(0))
+        });
         let layer = xr::CompositionLayerProjection::new().space(&self.world).views(&projection_views);
         self.stream.end(frame.display_time, xr::EnvironmentBlendMode::OPAQUE, &[&layer])?;
         Ok(())
@@ -584,11 +578,14 @@ pub fn device_destroyed(device: vk::Device) {
     }
 }
 
-pub fn on_present(queue: vk::Queue) {
+pub fn on_present(device: vk::Device, queue: vk::Queue) {
     let Some(headset) = HEADSET.get() else { return };
     let Some(instance) = headset.runtime.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|r| r.instance.clone()) else { return };
     let mut guard = SESSION.lock().unwrap_or_else(|e| e.into_inner());
     let Some(session) = guard.as_mut() else { return };
+    if session.vulkan_device != device {
+        return;
+    }
     session.poll_events(&instance);
     if !session.running {
         return;

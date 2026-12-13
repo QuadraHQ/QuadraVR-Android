@@ -38,12 +38,12 @@ fn target_fps_override() -> Option<u32> {
     }
 }
 
-pub fn local_overrides() -> String {
+pub fn local_overrides(vr_active: bool) -> String {
     let mut overrides = serde_json::Map::new();
     for (name, value) in RUNTIME_OVERRIDES {
         overrides.insert(name.to_string(), serde_json::Value::String(value.to_string()));
     }
-    if crate::vr_device::active() {
+    if vr_active {
         for name in crate::vr_device::SPATIAL_UI_FLAGS {
             overrides.insert(name.to_string(), serde_json::Value::String("True".to_string()));
         }
@@ -72,5 +72,17 @@ pub fn client_settings() -> Result<String> {
             log!("settings: fetching client settings failed ({error}); using the cached copy");
             std::fs::read_to_string(&cached).context("no cached client settings either")
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn centered_spatial_menu_override_is_vr_only() {
+        let flag = "FFlagSpatialUIEnableMovePanelToCenter8";
+        let vr: serde_json::Value = serde_json::from_str(&super::local_overrides(true)).unwrap();
+        let flat: serde_json::Value = serde_json::from_str(&super::local_overrides(false)).unwrap();
+        assert_eq!(vr[flag], "True");
+        assert!(flat.get(flag).is_none());
     }
 }

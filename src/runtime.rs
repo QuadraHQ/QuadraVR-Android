@@ -122,10 +122,11 @@ fn start_engine(splash: &Splash) -> Result<()> {
     splash.set_status("fetching Roblox client settings");
     let client_settings = settings::client_settings()?;
     splash.set_status("applying client settings");
+    let overrides = settings::local_overrides(crate::vr_device::active());
     let status = call_native(
         "NativeGLInterface",
         "nativeInitClientSettings",
-        &[jni::string(client_settings), jni::string(settings::local_overrides()), jni::string(settings::APPLICATION_NAME)],
+        &[jni::string(client_settings), jni::string(overrides), jni::string(settings::APPLICATION_NAME)],
     )? as i32;
     log!("runtime: nativeInitClientSettings returned {status}");
     crate::vr_device::enable_emulator_flag();

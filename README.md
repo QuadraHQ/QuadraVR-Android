@@ -10,7 +10,9 @@ black boxes to compare behaviour against, never as source.
 ## Quick start
 
 Use x86_64 Linux with Vulkan drivers and a Wayland or X11 session. To build
-from this checkout, install Rust nightly, a C compiler, CMake, and pkg-config.
+from this checkout, install Rust nightly, a C compiler, CMake, pkg-config,
+and the SDL3 development package (`SDL3-devel` on Void Linux or
+`libsdl3-dev` on Debian).
 
 ```sh
 cargo +nightly install --locked --path .
