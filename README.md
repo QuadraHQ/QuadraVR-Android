@@ -31,6 +31,19 @@ Quadra reuses an existing Quadra sign-in when available. Open an experience
 and click **Play**. To switch experiences, use Roblox's **Leave** option to
 return to the app. Game audio is still in development.
 
+## Updates
+
+Tagged releases are built by GitHub Actions and published on the
+[Releases page](https://github.com/QuadraHQ/QuadraVR-Android/releases) with a
+SHA-256 checksum. On every launch Quadra VR checks for a newer release, and if
+there is one it downloads it, verifies the checksum, replaces itself and
+restarts. A failed check never stops the launch. Set `QUADRAHQ_VR_NO_UPDATE=1`
+to skip the check, or run `quadrahq-vr update --check` or `quadrahq-vr update`
+yourself.
+
+To publish a release, bump `version` in `Cargo.toml`, then push a matching tag
+such as `v0.2.0`.
+
 ## Troubleshooting
 
 - If the first download fails, check the connection and launch again. An

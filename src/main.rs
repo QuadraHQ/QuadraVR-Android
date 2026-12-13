@@ -18,6 +18,7 @@ mod runtime;
 mod settings;
 mod splash;
 mod stubs;
+mod update;
 mod vr_device;
 mod window;
 mod xr;
@@ -37,6 +38,7 @@ const USAGE: &str = "Usage:
       --flat                       start without a VR headset
       --place <id>                 join this place once Roblox is ready
   quadrahq-vr inspect <lib.so>      list a library's imports and JNI entry points
+  quadrahq-vr update [--check]      install the latest release (--check only reports it)
   quadrahq-vr splash [seconds]      show the loading screen (default 10 s)
   quadrahq-vr splash --frames <n>   print n still frames of one turn, no color
   quadrahq-vr --help               show this help
@@ -44,6 +46,10 @@ const USAGE: &str = "Usage:
 
 fn launch(library: Option<&Path>, check_headset: bool) -> Result<()> {
     let splash = Splash::start("checking the Roblox Android installation");
+    if library.is_none() && std::env::var_os(DETACHED).is_none() && update::at_launch(&splash) {
+        drop(splash);
+        return update::restart();
+    }
     let library = match library {
         Some(path) => path.to_path_buf(),
         None => payload::prepare(|status| splash.set_status(status)).context("could not prepare Roblox Android")?,
@@ -85,6 +91,8 @@ fn main() -> Result<()> {
             println!("quadrahq-vr {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
+        ["update"] => update::run_command(false),
+        ["update", "--check"] => update::run_command(true),
         ["splash", "--frames", n] => {
             let n: usize = n.parse()?;
             for i in 0..n {

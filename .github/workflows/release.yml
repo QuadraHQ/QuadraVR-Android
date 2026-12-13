@@ -1,4 +1,4 @@
-name: Release build
+name: Release
 
 on:
   push:
@@ -10,13 +10,34 @@ jobs:
   build:
     runs-on: ubuntu-latest
     container: debian:testing
+    permissions:
+      contents: write
     steps:
       - run: apt-get update && apt-get install -y --no-install-recommends build-essential ca-certificates cmake curl git libsdl3-dev pkg-config
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@nightly
       - uses: Swatinem/rust-cache@v2
+      - name: Check that the tag matches Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          crate="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)"
+          test "v$crate" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} does not match Cargo.toml version $crate"; exit 1; }
       - run: cargo build --locked --release
+      - name: Package the release
+        run: |
+          mkdir dist
+          cp target/release/quadrahq-vr dist/quadrahq-vr-x86_64-linux
+          cd dist
+          sha256sum quadrahq-vr-x86_64-linux > quadrahq-vr-x86_64-linux.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: quadrahq-vr-x86_64-linux
-          path: target/release/quadrahq-vr
+          path: dist/
+      - name: Publish the GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          apt-get install -y --no-install-recommends gh
+          gh release create "${GITHUB_REF_NAME}" dist/* --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --generate-notes
