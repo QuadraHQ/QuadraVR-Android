@@ -16,11 +16,11 @@ and the SDL3 development package (`SDL3-devel` on Void Linux or
 
 ```sh
 cargo +nightly install --locked --path .
-quadrahq-vr
+quadrahq-vr tui /path/to/libroblox.so
 ```
 
 You can also start the terminal launcher from the checkout with
-`cargo +nightly run --locked`. Select **Launch** to start Roblox. The launcher
+`cargo +nightly run --locked -- tui /path/to/libroblox.so`. Select **Launch** to start Roblox. The launcher
 stays open with logs, CPU usage across threads, and resident memory. **Settings**
 saves the display mode and frame rate for the next launch. It also controls
 launcher transparency.
@@ -41,16 +41,16 @@ Overlay settings apply while VR is running. Look down to fade in the pinned
 panel, or use **visibility** to keep it in view. You can also adjust the look
 angle, horizontal position, size, background transparency, and Quadra logo.
 
-**Reinstall** replaces the managed APK payload after verification. **Clear Data**
-removes local Roblox app data after confirmation.
+**Clear Data** removes local Roblox app data after confirmation.
 
-Use `quadrahq-vr run` for direct launch from a script or another launcher. Use
-`quadrahq-vr tui` to open the terminal launcher explicitly.
+Use `quadrahq-vr run /path/to/libroblox.so` for direct launch from a script or
+another launcher. Running `quadrahq-vr` in a terminal opens the launcher
+without a library, so **Launch** is unavailable there.
 
-The first launch downloads about 153 MiB of APKs for Roblox Android 2.748.1527,
-checks their SHA-256 hashes, and installs the x86_64 libraries and assets.
-Later launches reuse the installation under `$XDG_DATA_HOME/quadrahq-vr/payloads`,
-or `~/.local/share/quadrahq-vr/payloads` when `XDG_DATA_HOME` is unset.
+The runtime does not download Roblox. Quadra installs it and passes the
+library path. To run it yourself, unpack Roblox Android 2.748.1527: the
+`libroblox.so` from the x86_64 split APK, with the base APK's `assets/` folder
+beside it. VR hooks only work with that build.
 
 Quadra reuses an existing Quadra sign-in when available. Open an experience
 and click **Play**. To switch experiences, use Roblox's **Leave** option to
@@ -60,9 +60,9 @@ return to the app. Game audio is still in development.
 
 Tagged releases are built by GitHub Actions and published on the
 [Releases page](https://github.com/QuadraHQ/QuadraVR-Android/releases) with a
-SHA-256 checksum. On every launch Quadra VR checks for a newer release, and if
-there is one it downloads it, verifies the checksum, replaces itself and
-restarts. A failed check never stops the launch. Set `QUADRAHQ_VR_NO_UPDATE=1`
+SHA-256 checksum. On every launch from the terminal launcher, Quadra VR
+checks for a newer release, and if there is one it downloads it, verifies the
+checksum, replaces itself and restarts. A failed check never stops the launch. Set `QUADRAHQ_VR_NO_UPDATE=1`
 to skip the check, or run `quadrahq-vr update --check` or `quadrahq-vr update`
 yourself.
 
@@ -71,9 +71,6 @@ such as `v0.2.0`.
 
 ## Troubleshooting
 
-- If the first download fails, check the connection and launch again. An
-  incomplete download is discarded. If the installed payload is incomplete,
-  the next launch replaces it after verifying a fresh download.
 - Runtime logs are in `$XDG_STATE_HOME/quadrahq-vr/logs/latest.log`, or
   `~/.local/state/quadrahq-vr/logs/latest.log`. Set
   `QUADRAHQ_VR_ROBLOX_LOGS=1` to enable Roblox's engine log channels. Those logs
@@ -114,8 +111,8 @@ quadrahq-vr inspect /path/to/libroblox.so
 quadrahq-vr splash
 ```
 
-The explicit library path uses an existing payload with an `assets/`
-directory beside `libroblox.so`. The window uses Wayland when
+The library path must have an `assets/` directory beside `libroblox.so`.
+The window uses Wayland when
 `WAYLAND_DISPLAY` is set and X11 otherwise.
 
 `QUADRAHQ_VR_NO_SPLASH=1` prints plain status lines.

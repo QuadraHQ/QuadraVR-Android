@@ -15,7 +15,6 @@ mod loader;
 mod log;
 mod metrics;
 mod options;
-mod payload;
 mod runtime;
 mod settings;
 mod splash;
@@ -35,9 +34,8 @@ use anyhow::{Context, Result, bail};
 use crate::splash::Splash;
 
 const USAGE: &str = "Usage:
-  quadrahq-vr                     open the launcher in a terminal, or launch directly
-  quadrahq-vr tui                 open the terminal launcher
-  quadrahq-vr run [libroblox.so]   start Roblox with the managed payload or a supplied library
+  quadrahq-vr tui [libroblox.so]   open the terminal launcher (also the default in a terminal)
+  quadrahq-vr run <libroblox.so>   start Roblox from an unpacked APK (assets/ beside the library)
       --fps <n|display|unlimited>  frame rate limit (default: the display's refresh rate)
       --flat                       start without a VR headset
       --place <id>                 join this place once Roblox is ready
@@ -49,23 +47,15 @@ const USAGE: &str = "Usage:
   quadrahq-vr --help               show this help
   quadrahq-vr --version            show the runtime version";
 
-const PAYLOAD_SHARE: f32 = 0.5;
-
-fn launch(library: Option<&Path>, check_headset: bool) -> Result<()> {
-    let splash = Splash::start("checking the Roblox Android installation");
-    if library.is_none() && update::at_launch(&splash) {
+fn launch(library: &Path, check_headset: bool) -> Result<()> {
+    let splash = Splash::start("starting Roblox Android");
+    if launcher::is_child() && update::at_launch(&splash) {
         drop(splash);
         return update::restart();
     }
     let prepared = || -> Result<_> {
         let data_lock = launcher::lock_data(false)?;
-        let library = match library {
-            Some(path) => path.to_path_buf(),
-            None => payload::prepare(|status| splash.set_status(status), |fraction| splash.set_overall(fraction * PAYLOAD_SHARE))
-                .context("could not prepare Roblox Android")?,
-        };
         let library = library.canonicalize().with_context(|| format!("could not open {}", library.display()))?;
-        splash.reserve_if_started(PAYLOAD_SHARE);
         checks::run(&splash, check_headset)?;
         Ok((library, data_lock))
     };
@@ -81,9 +71,9 @@ fn launch(library: Option<&Path>, check_headset: bool) -> Result<()> {
 fn main() -> Result<()> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     match args.as_slice() {
-        [] if launcher::available() && std::env::var_os("QUADRAHQ_VR_NO_SPLASH").is_none() => return launcher::run(),
-        [command] if command == "tui" => return launcher::run(),
-        [command] if command == "launcher-reinstall" => return launcher::reinstall(),
+        [] if launcher::available() && std::env::var_os("QUADRAHQ_VR_NO_SPLASH").is_none() => return launcher::run(None),
+        [command] if command == "tui" => return launcher::run(None),
+        [command, library] if command == "tui" => return launcher::run(Some(Path::new(library).to_path_buf())),
         [command] if command == "launcher-clear-data" => return launcher::clear_data(),
         _ => {}
     }
@@ -106,8 +96,7 @@ fn main() -> Result<()> {
     }
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
-        [] | ["run"] => launch(None, !flat),
-        ["run", path] => launch(Some(Path::new(path)), !flat),
+        ["run", path] => launch(Path::new(path), !flat),
         ["inspect", path] => inspect::run(Path::new(path)),
         ["-h" | "--help" | "help"] => {
             println!("{USAGE}");

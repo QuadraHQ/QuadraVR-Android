@@ -18,12 +18,12 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, ensure};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
-use crate::{device, splash::Splash};
+use crate::device;
 
 const CHILD_ENV: &str = "QUADRAHQ_VR_LAUNCHER_CHILD";
 const MAX_LOG_LINES: usize = 500;
 const FPS: &[&str] = &["display", "60", "72", "90", "120", "unlimited"];
-const ACTIONS: [&str; 6] = ["launch", "settings", "overlay", "reinstall", "clear data", "quit"];
+const ACTIONS: [&str; 5] = ["launch", "settings", "overlay", "clear data", "quit"];
 
 fn cycle(index: usize, count: usize, backwards: bool) -> usize {
     (index + if backwards { count - 1 } else { 1 }) % count
@@ -40,7 +40,6 @@ pub fn overlay_settings() -> Option<OverlaySettings> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum JobKind {
     Roblox,
-    Reinstall,
     ClearData,
 }
 
@@ -48,7 +47,6 @@ impl JobKind {
     fn command(self) -> &'static str {
         match self {
             Self::Roblox => "run",
-            Self::Reinstall => "launcher-reinstall",
             Self::ClearData => "launcher-clear-data",
         }
     }
@@ -56,7 +54,6 @@ impl JobKind {
     fn initial_status(self) -> &'static str {
         match self {
             Self::Roblox => "Starting Roblox",
-            Self::Reinstall => "Reinstalling Roblox Android",
             Self::ClearData => "Clearing Roblox data",
         }
     }
@@ -64,7 +61,6 @@ impl JobKind {
     fn completion(self) -> &'static str {
         match self {
             Self::Roblox => "Roblox closed",
-            Self::Reinstall => "Roblox Android reinstalled",
             Self::ClearData => "Local Roblox data cleared",
         }
     }
@@ -72,7 +68,6 @@ impl JobKind {
     fn confirmation(self) -> &'static str {
         match self {
             Self::Roblox => "",
-            Self::Reinstall => "Download and replace the managed Roblox Android installation?",
             Self::ClearData => "Delete local Roblox settings, cache and app data? This cannot be undone.",
         }
     }
@@ -113,13 +108,6 @@ pub fn lock_data(exclusive: bool) -> Result<File> {
             _ => return Err(error).context("locking Quadra VR data"),
         }
     }
-}
-
-pub fn reinstall() -> Result<()> {
-    let _lock = lock_data(true)?;
-    let splash = Splash::start("preparing to reinstall Roblox Android");
-    crate::payload::reinstall(|status| splash.set_status(status), |value| splash.set_progress(value))?;
-    Ok(())
 }
 
 pub fn clear_data() -> Result<()> {
@@ -216,6 +204,7 @@ enum Page {
 }
 
 struct Launcher {
+    library: Option<PathBuf>,
     selected: usize,
     page: Page,
     settings: Settings,
@@ -229,9 +218,10 @@ struct Launcher {
 }
 
 impl Launcher {
-    fn new() -> Self {
+    fn new(library: Option<PathBuf>) -> Self {
         let loaded = Settings::load();
         Self {
+            library,
             selected: 0,
             page: Page::Home,
             settings: loaded.as_ref().copied().unwrap_or_default(),
@@ -292,7 +282,7 @@ impl Launcher {
         }
         self.status = kind.initial_status().into();
         self.add_log(kind.initial_status());
-        match process::Job::start(kind, &self.settings) {
+        match process::Job::start(kind, &self.settings, self.library.as_deref()) {
             Ok(job) => self.job = Some(job),
             Err(error) => self.failure(format!("{error:#}")),
         }
@@ -374,10 +364,9 @@ impl Launcher {
                 KeyCode::Enter => match self.selected {
                     1 => self.page = Page::Settings(0),
                     2 => self.page = Page::Overlay(0),
-                    5 => return self.can_quit(),
+                    4 => return self.can_quit(),
                     0 if self.job.is_none() => self.start(JobKind::Roblox),
-                    3 if self.job.is_none() => self.page = Page::Confirm(JobKind::Reinstall),
-                    4 if self.job.is_none() => self.page = Page::Confirm(JobKind::ClearData),
+                    3 if self.job.is_none() => self.page = Page::Confirm(JobKind::ClearData),
                     _ => {}
                 },
                 _ => {}
@@ -400,7 +389,7 @@ impl Launcher {
     }
 }
 
-pub fn run() -> Result<()> {
+pub fn run(library: Option<PathBuf>) -> Result<()> {
     ensure!(available(), "the launcher requires an interactive terminal");
     let stop = Arc::new(AtomicBool::new(false));
     for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
@@ -415,7 +404,7 @@ pub fn run() -> Result<()> {
 
     let _restore = RestoreTerminal;
     let mut terminal = ratatui::try_init()?;
-    let mut launcher = Launcher::new();
+    let mut launcher = Launcher::new(library);
     let start = Instant::now();
     let color = std::env::var_os("NO_COLOR").is_none();
     while !stop.load(Ordering::Relaxed) {
