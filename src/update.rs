@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{self, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -107,6 +107,28 @@ fn digest_of(path: &Path) -> Result<String> {
     Ok(hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
+fn copy_reporting(reader: &mut impl Read, writer: &mut impl Write, total: Option<u64>, progress: &dyn Fn(f32)) -> io::Result<u64> {
+    let mut buffer = [0; 64 * 1024];
+    let mut copied = 0u64;
+    let mut reported = 0.0f32;
+    loop {
+        let count = reader.read(&mut buffer)?;
+        if count == 0 {
+            progress(1.0);
+            return Ok(copied);
+        }
+        writer.write_all(&buffer[..count])?;
+        copied += count as u64;
+        if let Some(total) = total.filter(|&total| total > 0) {
+            let fraction = (copied as f32 / total as f32).min(1.0);
+            if fraction - reported >= 0.005 {
+                reported = fraction;
+                progress(fraction);
+            }
+        }
+    }
+}
+
 struct Staged(PathBuf);
 
 impl Drop for Staged {
@@ -124,7 +146,7 @@ fn install(release: &Release, progress: &dyn Fn(f32)) -> Result<()> {
     let mut response = agent.get(&release.binary_url).call().context("downloading the update")?;
     let mut file = File::create(&staged.0).with_context(|| format!("cannot write next to {}", executable.display()))?;
     let total = response.body().content_length();
-    crate::payload::copy_reporting(&mut response.body_mut().as_reader(), &mut file, total, progress).context("saving the update")?;
+    copy_reporting(&mut response.body_mut().as_reader(), &mut file, total, progress).context("saving the update")?;
     drop(file);
     ensure!(digest_of(&staged.0)? == expected, "the downloaded update does not match its SHA-256");
     fs::set_permissions(&staged.0, fs::Permissions::from_mode(0o755))?;

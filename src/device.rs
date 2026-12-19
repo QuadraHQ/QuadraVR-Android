@@ -31,12 +31,6 @@ pub const DPI_SCALE: f32 = 1.0;
 
 static DEVICE: OnceLock<Device> = OnceLock::new();
 
-fn payload_version(library: &Path) -> Option<String> {
-    let manifest = std::fs::read_to_string(library.parent()?.join("roblox_payload.json")).ok()?;
-    let json: serde_json::Value = serde_json::from_str(&manifest).ok()?;
-    json.get("version_name")?.as_str().map(str::to_string)
-}
-
 fn engine_version(text: &[u8]) -> Option<String> {
     text.split(|&b| b == 0).find_map(|piece| {
         let piece = std::str::from_utf8(piece).ok()?;
@@ -51,10 +45,6 @@ fn library_version(library: &Path) -> Option<String> {
     let bytes = std::fs::read(library).ok()?;
     let file = object::File::parse(&*bytes).ok()?;
     engine_version(file.section_by_name(".rodata")?.data().ok()?)
-}
-
-fn detect_version(library: &Path) -> Option<String> {
-    payload_version(library).or_else(|| library_version(library))
 }
 
 pub fn data_dir() -> PathBuf {
@@ -75,7 +65,7 @@ fn total_memory_mb() -> i32 {
 
 pub fn init(library: &Path) {
     DEVICE.get_or_init(|| Device {
-        app_version: detect_version(library).unwrap_or_else(|| String::from("0.0.0")),
+        app_version: library_version(library).unwrap_or_else(|| String::from("0.0.0")),
         asset_root: library.parent().unwrap_or(Path::new(".")).join("assets"),
         asset_folder: library.parent().unwrap_or(Path::new(".")).join("assets/content"),
         data_dir: data_dir(),

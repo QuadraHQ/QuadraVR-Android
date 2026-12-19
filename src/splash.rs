@@ -303,7 +303,6 @@ pub struct Splash {
     status: Arc<Mutex<String>>,
     error: Arc<Mutex<Option<String>>>,
     progress: Arc<Mutex<Option<f32>>>,
-    floor: Mutex<f32>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
     launcher: bool,
@@ -329,7 +328,7 @@ impl Splash {
         if launcher {
             eprintln!("quadrahq-vr-progress 0");
         }
-        Splash { status, error, progress, floor: Mutex::new(0.0), stop, thread, launcher }
+        Splash { status, error, progress, stop, thread, launcher }
     }
 
     pub fn set_status(&self, text: &str) {
@@ -341,24 +340,13 @@ impl Splash {
     }
 
     pub fn set_progress(&self, fraction: f32) {
-        let floor = *self.floor.lock().unwrap();
-        self.set_overall(floor + fraction.clamp(0.0, 1.0) * (1.0 - floor));
-    }
-
-    pub fn set_overall(&self, value: f32) {
+        let value = fraction.clamp(0.0, 1.0);
         let mut current = self.progress.lock().unwrap();
         let previous = *current;
         let next = previous.map_or(value, |shown| shown.max(value));
         *current = Some(next);
         if self.launcher && previous.map(percent) != Some(percent(next)) {
             eprintln!("quadrahq-vr-progress {}", percent(next));
-        }
-    }
-
-    pub fn reserve_if_started(&self, share: f32) {
-        if self.progress.lock().unwrap().is_some() {
-            *self.floor.lock().unwrap() = share;
-            self.set_overall(share);
         }
     }
 

@@ -1,10 +1,11 @@
 use std::io::{self, Read};
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
+use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 
 use super::{CHILD_ENV, JobKind, Settings};
 
@@ -21,7 +22,10 @@ pub struct Job {
 }
 
 impl Job {
-    pub fn start(kind: JobKind, settings: &Settings) -> Result<Self> {
+    pub fn start(kind: JobKind, settings: &Settings, library: Option<&Path>) -> Result<Self> {
+        if kind == JobKind::Roblox && library.is_none() {
+            bail!("no Roblox library to launch; open the launcher with quadrahq-vr tui <libroblox.so>");
+        }
         let (output, writer) = UnixStream::pair()?;
         output.set_nonblocking(true)?;
         let stderr = OwnedFd::from(writer.try_clone()?);
@@ -34,8 +38,8 @@ impl Job {
             .stdin(Stdio::null())
             .stdout(Stdio::from(stdout))
             .stderr(Stdio::from(stderr));
-        if kind == JobKind::Roblox {
-            command.args(["--fps", settings.fps()]);
+        if let Some(library) = library.filter(|_| kind == JobKind::Roblox) {
+            command.arg(library).args(["--fps", settings.fps()]);
             if settings.flat {
                 command.arg("--flat");
             }

@@ -94,7 +94,7 @@ fn sidebar_view(frame: &mut Frame<'_>, area: Rect, app: &Launcher, theme: Theme)
         .iter()
         .enumerate()
         .map(|(index, label)| {
-            let disabled = app.job.is_some() && matches!(index, 0 | 3 | 4 | 5);
+            let disabled = app.job.is_some() && matches!(index, 0 | 3 | 4);
             let marker = if app.selected == index { " › " } else { "   " };
             let style = if disabled {
                 MUTED
@@ -207,8 +207,7 @@ fn settings_view(
 }
 
 fn confirm_view(frame: &mut Frame<'_>, area: Rect, kind: JobKind, theme: Theme) {
-    let title = if kind == JobKind::Reinstall { "reinstall?" } else { "clear data?" };
-    let panel = panel(title);
+    let panel = panel("clear data?");
     let inner = panel.inner(area);
     frame.render_widget(panel, area);
     frame.render_widget(
@@ -249,7 +248,7 @@ mod tests {
     #[test]
     fn every_view_uses_lowercase_text_and_the_terminal_background() {
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
-        let mut app = Launcher::new();
+        let mut app = Launcher::new(None);
         app.settings.menu_transparent = true;
         app.status = "Starting Roblox".into();
         app.progress = Some(35);
@@ -261,7 +260,6 @@ mod tests {
             Page::Overlay(0),
             Page::Overlay(super::super::OverlaySettings::ROWS - 1),
             Page::Confirm(JobKind::ClearData),
-            Page::Confirm(JobKind::Reinstall),
         ] {
             app.page = page;
             terminal.draw(|frame| draw(frame, &app, Duration::ZERO, true)).unwrap();
